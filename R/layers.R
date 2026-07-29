@@ -303,9 +303,7 @@ multihead_attention_block <- nn_module(
   # Initialize projection layers to zero for stable training
   # @keywords internal
   init_weights = function() {
-    nn_init_zeros_(self$attn$out_proj$weight)
     nn_init_zeros_(self$attn$out_proj$bias)
-    nn_init_zeros_(self$linear2$weight)
     nn_init_zeros_(self$linear2$bias)
   },
 

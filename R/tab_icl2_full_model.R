@@ -188,51 +188,6 @@ InducedTransformerBlock <- torch::nn_module(
   col_attn = function(q, kv = NULL, ...) self$tfm2$col_attn(q, kv, ...)
 )
 
-
-RowInteractor <- torch::nn_module(
-  "RowInteractor",
-  initialize = function(embed_dim, num_blocks, nhead, num_cls, rope_base, rope_interleaved,
-                        dropout, activation, norm_first, bias_free_ln, recompute) {
-    # self$cls_tokens will be registered as "row_interactor.cls_tokens"
-    self$cls_tokens <- nn_parameter(0.02 * torch_randn(1L, 1L, num_cls, embed_dim))
-    self$row_blocks <- nn_module_list(
-      purrr::map(seq_len(num_blocks), function(i) {
-        TransformerBlock(
-          embed_dim = embed_dim, num_heads = nhead, use_rope = TRUE,
-          rope_base = rope_base, rope_interleaved = rope_interleaved, ssmax = FALSE
-        )
-      })
-    )
-    icl_dim <- embed_dim * num_cls
-    self$out_ln <- nn_layer_norm(icl_dim)
-  },
-  forward = function(emb, d = NULL, mgr_config = NULL) {
-    n_batch <- emb$shape[1L]
-    cls_shape <- self$cls_tokens$shape
-
-    # Concat CLS tokens: (B, T, n_cls, E) + (B, T, H, E) -> (B, T, n_cls + H, E)
-    cls_expanded <- self$cls_tokens$expand(c(n_batch, emb$shape[2L], cls_shape[3L], cls_shape[4L]))
-    x <- torch_cat(list(cls_expanded, emb), dim = 3L)
-
-    n_row_blocks <- length(self$row_blocks)
-    if (n_row_blocks > 1L) {
-      x <- purrr::reduce(seq_len(n_row_blocks - 1L), function(acc, i) {
-        self$row_blocks[[i]]$row_attn(acc)
-      }, .init = x)
-    }
-
-    # Last block keeps only CLS tokens.
-    # row_attn transposes to (B, n_cls+H, T, E), keeps q_max_idx -> (B, n_cls, T, E)
-    n_cls <- cls_shape[3L]
-    x <- self$row_blocks[[n_row_blocks]]$row_attn(x, q_max_idx = n_cls)
-
-    # (B, n_cls, T, E) ->  -> flatten -> (B, T, n_cls * E)
-    x <- x$flatten(start_dim = 3L, end_dim = 4L)
-
-    self$out_ln(x)
-  }
-)
-
 ICLPredictor <- torch::nn_module(
   "ICLPredictor",
   initialize = function(out_dim, max_classes, d_model, num_blocks, nhead, dim_feedforward,
@@ -512,9 +467,10 @@ TabICLv2 <- torch::nn_module(
       ssmax = col_ssmax, recompute = recompute
     )
 
-    self$row_interactor <- RowInteractor(
+    self$row_interactor <- RowInteraction(
       embed_dim = embed_dim, num_blocks = row_n_block, nhead = row_n_head,
-      num_cls = row_n_cls, rope_base = row_rope_base, rope_interleaved = row_rope_interleaved,
+      dim_feedforward = embed_dim * ff_factor, num_cls = row_n_cls,
+      rope_base = row_rope_base, rope_interleaved = row_rope_interleaved,
       dropout = dropout, activation = activation, norm_first = norm_first,
       bias_free_ln = bias_free_ln, recompute = recompute
     )

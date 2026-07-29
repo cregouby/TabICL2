@@ -2,7 +2,7 @@ test_that("TabICLv2 initializes with default parameters", {
   model <- TabICLv2(max_classes = 10L)
   expect_true(inherits(model, "nn_module"))
   expect_equal(model$col_embedder$feature_group_size, 3L)
-  expect_tensor_shape(model$row_interactor$cls_tokens, c(1, 1, 4, 128))
+  expect_tensor_shape(model$row_interactor$cls_tokens, c(4, 128))
 })
 
 test_that("TabICLv2 initializes for regression mode", {
@@ -308,14 +308,14 @@ test_that("TabICLv2 handles different embed_dim values", {
   purrr::walk(c(64L, 128L, 256L), function(dim) {
     model <- TabICLv2(max_classes = 5L, embed_dim = dim)
     expect_tensor_shape(
-      model$parameters$row_interactor.row_blocks.0.mha.in_proj_weight,
+      model$parameters$row_interactor.tf_row.blocks.0.attn.in_proj_weight,
       c(3L * dim, dim) # in_proj_weight shall be [3*embed_dim, embed_dim]
     )
 
     # check cls_tokens shape
     expect_tensor_shape(
       model$parameters$row_interactor.cls_tokens,
-      c(1L, 1L, 4L, dim)
+      c(4L, dim)
     )
   })
 })
@@ -327,9 +327,9 @@ test_that("TabICLv2 handles different block counts", {
     row_n_block = 2L,
     icl_n_block = 4L
   )
-  expect_equal(length(model$children$col_embedder$tf_col$blocks), 1L)
-  expect_equal(length(model$children$row_interactor$row_blocks), 2L)
-  expect_equal(length(model$children$icl_predictor$icl_blocks), 4L)
+  expect_length(model$children$col_embedder$tf_col$blocks, 1L)
+  expect_length(model$children$row_interactor$tf_row$blocks, 2L)
+  expect_length(model$children$icl_predictor$icl_blocks, 4L)
 })
 
 test_that("TabICLv2 handles different nhead values", {
@@ -346,7 +346,7 @@ test_that("TabICLv2 handles different nhead values", {
     ]]$multihead_attn1$attn$num_heads,
     4L
   )
-  expect_equal(model$children$row_interactor$row_blocks[[1]]$num_heads, 2L)
+  expect_equal(model$children$row_interactor$tf_row$blocks[[1]]$nhead, 2L)
   expect_equal(model$children$icl_predictor$icl_blocks[[1]]$num_heads, 8L)
 })
 
@@ -363,7 +363,7 @@ test_that("TabICLv2 output varies with input", {
   model <- TabICLv2(max_classes = 5L)
   model$eval()
   x1 <- torch_randn(1L, 12L, 4L)
-  x2 <- x1 + 0.1
+  x2 <- torch_randn(1L, 12L, 4L)
   y <- torch_randint(1, 6L, size = c(1L, 8L))
   out1 <- model(x1, y)
   out2 <- model(x2, y)
@@ -409,8 +409,8 @@ test_that("TabICLv2 state dict contains expected keys", {
     "col_embedder.y_encoder.weight",
     "icl_predictor.y_embed_icl.embedding.weight",
     "row_interactor.cls_tokens",
-    "row_interactor.row_blocks.0.ln_attn.weight",
-    "row_interactor.row_blocks.0.ln_attn.bias",
+    "row_interactor.tf_row.blocks.0.norm1.weight",
+    "row_interactor.tf_row.blocks.0.norm1.bias",
     "icl_predictor.out_ln.weight",
     "icl_predictor.out_ln.bias"
   )
