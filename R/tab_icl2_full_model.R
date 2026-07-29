@@ -466,7 +466,7 @@ ICLPredictor <- torch::nn_module(
 #' Clear the stored cache. Called for its side effect; returns \code{NULL} invisibly.
 #' }
 #'
-#' @seealso \code{\link{column_embedding}}, \code{\link{RowInteraction}},
+#' @seealso \code{\link{ColEmbedding}}, \code{\link{RowInteraction}},
 #'   \code{\link{ICLearning}}, \code{\link{QuantileToDistribution}},
 #'   \code{\link{TabICLCache}}, \code{\link{InferenceConfig}}
 #'
