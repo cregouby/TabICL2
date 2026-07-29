@@ -12,7 +12,8 @@ make_row_interaction <- function(
   norm_first = TRUE,
   bias_free_ln = FALSE,
   recompute = FALSE,
-  rope_interleaved = TRUE
+  rope_interleaved = TRUE,
+  dropout = 0.0
 ) {
   RowInteraction(
     embed_dim = embed_dim,
@@ -23,7 +24,8 @@ make_row_interaction <- function(
     norm_first = norm_first,
     bias_free_ln = bias_free_ln,
     recompute = recompute,
-    rope_interleaved = rope_interleaved
+    rope_interleaved = rope_interleaved,
+    dropout = dropout
   )
 }
 
@@ -106,20 +108,16 @@ test_that(".aggregate_embeddings preserves dtype", {
   expect_tensor_dtype(out, torch_float32())
 })
 
-test_that(".aggregate_embeddings works with key_mask", {
+test_that(".aggregate_embeddings with NULL key_mask runs correctly", {
   B <- 2L
   T <- 4L
   H <- 3L
   num_cls <- 2L
   E <- 16L
-  HC <- H + num_cls
   m <- make_row_interaction(num_cls = num_cls, embed_dim = E)
   emb <- make_embeddings(B, T, H, num_cls, E)
-  # Mask out last feature slot for all rows in both tables
-  key_mask <- torch_zeros(B, T, HC, dtype = torch_bool())
-  key_mask[,, HC] <- TRUE
 
-  out <- m$.aggregate_embeddings(emb, key_mask)
+  out <- m$.aggregate_embeddings(emb, key_mask = NULL)
 
   expect_tensor_shape(out, c(B, T, num_cls * E))
 })

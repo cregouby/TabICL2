@@ -187,7 +187,7 @@ RowInteraction <- nn_module(
     } else {
       # Mask positions with index >= d + num_cls (0-based feature index)
       d_eff   <- d + self$num_cls
-      indices <- torch_arange(0L, as.integer(HC), device = device)$
+      indices <- torch_arange(0L, as.integer(HC) - 1L, device = device)$
         view(c(1L, 1L, HC))$
         expand(c(B, T, HC))
       indices >= d_eff$view(c(B, 1L, 1L))

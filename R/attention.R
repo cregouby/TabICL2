@@ -100,7 +100,7 @@ sdpa_with_flattened_batch <- function(q, k, v, attn_mask = NULL,
   v <- v$view(c(batch_prod, v$shape[(v$ndim-2L):v$ndim]))
 
   if (!is.null(attn_mask)) {
-    attn_mask <- attn_mask$view(c(batch_prod, attn_mask$shape[(attn_mask$ndim-3L):attn_mask$ndim]))
+    attn_mask <- attn_mask$view(c(batch_prod, attn_mask$shape[(attn_mask$ndim-2L):attn_mask$ndim]))
   }
 
   # Apply SSMax scaling if provided
@@ -363,10 +363,7 @@ multi_head_attention_forward <- function(
     }
 
     # Expand to attention mask shape: (.., src_len) -> (.., 1, 1, src_len) -> (.., num_heads, tgt_len, src_len)
-    kpm_expanded <- key_padding_mask
-    for (i in seq_len(length(batch_shape) + 1L)) {
-      kpm_expanded <- kpm_expanded$unsqueeze(-2L)  # Add dims before src_len
-    }
+    kpm_expanded <- key_padding_mask$unsqueeze(-2L)$unsqueeze(-2L)
     kpm_expanded <- kpm_expanded$expand(c(batch_shape, num_heads, tgt_len, src_len))
 
     if (is.null(attn_mask)) {
