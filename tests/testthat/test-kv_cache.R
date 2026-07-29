@@ -11,10 +11,11 @@ make_empty_entry <- function() {
   KVCacheEntry$new()
 }
 
-make_cache <- function(n_layers = 3, batch = 2, heads = 4, seq = 10, dim = 64) {
+make_cache <- function(n_layers = 3, batch = 2, heads = 4, seq = 10, dim = 64,
+                        dtype = torch_float32()) {
   kv <- list()
   for (i in seq_len(n_layers)) {
-    kv[[as.character(i)]] <- make_entry(batch, heads, seq, dim)
+    kv[[as.character(i)]] <- make_entry(batch, heads, seq, dim, dtype = dtype)
   }
   KVCache$new(kv = kv)
 }
@@ -243,8 +244,8 @@ test_that("KVCache slice preserves empty entries as empty", {
   cache <- KVCache$new(kv = kv)
   sliced <- cache$slice(1:2)
 
-  expect_true(sliced$kv[["1"]]$is_valid())
-  expect_false(sliced$kv[["2"]]$is_valid())
+  expect_true(sliced$kv[["layer1"]]$is_valid())
+  expect_false(sliced$kv[["layer2"]]$is_valid())
 })
 
 test_that("KVCache write updates matching layer indices", {
@@ -268,7 +269,7 @@ test_that("KVCache write skips non matching layer indices", {
 })
 
 test_that("KVCache write errors on invalid target entry", {
-  cache_kv <- list(layer1 = make_empty_entry())
+  cache_kv <- list("1" = make_empty_entry())
   cache <- KVCache$new(kv = cache_kv)
   other <- make_cache(n_layers = 1, batch = 2)
 
@@ -292,8 +293,8 @@ test_that("KVCache to preserves empty entries", {
   cache <- KVCache$new(kv = kv)
   moved <- cache$to(device = "cpu")
 
-  expect_true(moved$kv[["1"]]$is_valid())
-  expect_false(moved$kv[["2"]]$is_valid())
+  expect_true(moved$kv[["layer1"]]$is_valid())
+  expect_false(moved$kv[["layer2"]]$is_valid())
 })
 
 test_that("KVCache preallocate creates zero filled tensors", {
@@ -310,7 +311,7 @@ test_that("KVCache preallocate creates zero filled tensors", {
 test_that("KVCache preallocate with custom dtype sets correct dtype", {
   reference <- make_cache(n_layers = 1, batch = 1)
   cache <- KVCache$new()
-  cache$preallocate(reference, batch_shape = c(2))
+  cache$preallocate(reference, batch_shape = c(2), dtype = torch_int64())
 
   expect_tensor_dtype(cache$kv[["1"]]$key, torch_int64())
 })
@@ -380,7 +381,7 @@ test_that("kv_cache_concat preserves float64 dtype", {
 test_that("TabICLCache initialization with defaults creates empty cache", {
   cache <- TabICLCache$new()
 
-  expect_false(cache$is_empty())
+  expect_true(cache$is_empty())
   expect_equal(cache$train_shape, c(0, 0, 0))
   expect_null(cache$num_classes)
   expect_equal(cache$cache_type(), "empty")

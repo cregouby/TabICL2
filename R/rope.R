@@ -298,8 +298,8 @@ RotaryEmbedding <- torch::nn_module(
     device <- q$device
     seq_dim <- .default(seq_dim, self$default_seq_dim)
 
-    q_len <- q$shape[q$ndim + seq_dim]
-    k_len <- k$shape[k$ndim + seq_dim]
+    q_len <- q$shape[q$ndim + seq_dim + 1L]
+    k_len <- k$shape[k$ndim + seq_dim + 1L]
 
     if (q_len > k_len) {
       value_error("query length {q_len} must be <= key length {k_len}")
