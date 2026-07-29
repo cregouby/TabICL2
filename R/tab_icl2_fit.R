@@ -365,10 +365,13 @@ tab_icl2_impl <- function(x, y, opts, model_version = NULL) {
 
     # Load with flexible matching
     model_state <- mod_obj$state_dict()
+    ignored  <- setdiff(names(state_dict), names(model_state))
     state_dict <- state_dict[names(state_dict) %in% names(model_state)]
+    shape_mismatch <- character(0L)
     for (n in names(state_dict)) {
       if (!all(state_dict[[n]]$size() == model_state[[n]]$size())) {
         state_dict[[n]] <- model_state[[n]]
+        shape_mismatch <- c(shape_mismatch, n)
       }
     }
     missing <- setdiff(names(model_state), names(state_dict))
@@ -376,6 +379,17 @@ tab_icl2_impl <- function(x, y, opts, model_version = NULL) {
       for (n in missing) {
         state_dict[[n]] <- model_state[[n]]
       }
+    }
+    if (length(ignored) > 0 || length(missing) > 0 || length(shape_mismatch) > 0) {
+      cli_warn(c(
+        "Checkpoint partially loaded from {.val {model_version}}.",
+        if (length(ignored) > 0)
+          i = "{length(ignored)} checkpoint key(s) not found in model (ignored).",
+        if (length(shape_mismatch) > 0)
+          i = "{length(shape_mismatch)} key(s) had shape mismatch (using model init).",
+        if (length(missing) > 0)
+          i = "{length(missing)} model key(s) missing from checkpoint (using model init)."
+      ))
     }
 
     mod_obj$load_state_dict(state_dict)

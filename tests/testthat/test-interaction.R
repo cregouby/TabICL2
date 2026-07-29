@@ -451,3 +451,10 @@ test_that("gradients flow back through cls_tokens in training", {
   expect_false(is.null(m$cls_tokens$grad))
   expect_tensor_shape(m$cls_tokens$grad, c(num_cls, E))
 })
+
+test_that("recompute = TRUE is accepted without error", {
+  m <- make_row_interaction(recompute = TRUE)
+  m$train()
+  emb <- make_embeddings()
+  expect_no_error(m(emb))
+})
