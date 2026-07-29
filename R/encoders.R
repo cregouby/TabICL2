@@ -114,15 +114,7 @@ Encoder <- nn_module(
     out <- src
     for (i in seq_along(self$blocks)) {
       block <- self$blocks[[i]]
-      if (self$recompute) {
-        out <- checkpoint(
-          function(x) block(q = x, train_size = train_size, rope = self$rope),
-          out,
-          use_reentrant = FALSE
-        )
-      } else {
-        out <- block(q = out, train_size = train_size, rope = self$rope)
-      }
+      out <- block(q = out, train_size = train_size, rope = self$rope)
     }
     out
   },
@@ -313,15 +305,7 @@ set_transformer <- nn_module(
     out <- src
     for (i in seq_along(self$blocks)) {
       block <- self$blocks[[i]]
-      if (self$recompute) {
-        out <- checkpoint(
-          function(x) block(x, train_size = train_size),
-          out,
-          use_reentrant = FALSE
-        )
-      } else {
-        out <- block(out, train_size = train_size)
-      }
+      out <- block(out, train_size = train_size)
     }
     out
   },

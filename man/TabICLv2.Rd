@@ -224,7 +224,7 @@ Clear the stored cache. Called for its side effect; returns \code{NULL} invisibl
 }
 
 \seealso{
-\code{\link{column_embedding}}, \code{\link{RowInteraction}},
+\code{\link{ColEmbedding}}, \code{\link{RowInteraction}},
 \code{\link{ICLearning}}, \code{\link{QuantileToDistribution}},
 \code{\link{TabICLCache}}, \code{\link{InferenceConfig}}
 }

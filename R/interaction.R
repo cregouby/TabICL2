@@ -1,7 +1,6 @@
 #' @importFrom torch nn_module nn_parameter nn_layer_norm nn_identity
 #' @importFrom torch nn_init_trunc_normal_
 #' @importFrom torch torch_empty torch_arange
-#' @importFrom torch checkpoint
 #' @keywords internal
 NULL
 
@@ -47,7 +46,7 @@ NULL
 #' repr <- row_int(embeddings)
 #' ```
 #'
-#' @seealso [Encoder], [RotaryEmbedding], [inference_manager]
+#' @seealso [Encoder], [RotaryEmbedding]
 #'
 #' @export
 RowInteraction <- nn_module(
@@ -125,41 +124,19 @@ RowInteraction <- nn_module(
     if (n_blocks > 1L) {
       for (i in seq_len(n_blocks - 1L)) {
         block <- self$tf_row$blocks[[i]]
-        if (self$recompute) {
-          embeddings <- checkpoint(
-            function(x) block(x, key_padding_mask = key_mask, rope = rope),
-            embeddings,
-            use_reentrant = FALSE
-          )
-        } else {
-          embeddings <- block(embeddings, key_padding_mask = key_mask, rope = rope)
-        }
+        embeddings <- block(embeddings, key_padding_mask = key_mask, rope = rope)
       }
     }
 
     # Last block: q = CLS tokens only, k/v = full sequence
     last_block <- self$tf_row$blocks[[n_blocks]]
-    if (self$recompute) {
-      cls_outputs <- checkpoint(
-        function(emb) last_block(
-          q                = emb[, , 1:self$num_cls, ],
-          k                = emb,
-          v                = emb,
-          key_padding_mask = key_mask,
-          rope             = rope
-        ),
-        embeddings,
-        use_reentrant = FALSE
-      )
-    } else {
-      cls_outputs <- last_block(
-        q                = embeddings[, , 1:self$num_cls, ],
-        k                = embeddings,
-        v                = embeddings,
-        key_padding_mask = key_mask,
-        rope             = rope
-      )
-    }
+    cls_outputs <- last_block(
+      q                = embeddings[, , 1:self$num_cls, ],
+      k                = embeddings,
+      v                = embeddings,
+      key_padding_mask = key_mask,
+      rope             = rope
+    )
     rm(embeddings)
 
     cls_outputs <- self$out_ln(cls_outputs)
@@ -239,7 +216,7 @@ RowInteraction <- nn_module(
   #'   - `E` = embedding dimension
   #' @param d Optional integer tensor `(B,)`. Number of actual features per
   #'   table in the batch, used to build the key padding mask. Training only.
-  #' @param mgr_config Optional named list for [inference_manager]`$configure()`.
+  #' @param mgr_config Optional named list for `inference_manager$configure()`.
   #'   Inference only.
   #' @return Tensor `(B, T, C*E)`.
   forward = function(embeddings, d = NULL, mgr_config = NULL) {

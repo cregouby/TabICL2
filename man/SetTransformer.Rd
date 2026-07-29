@@ -138,6 +138,6 @@ Lee et al. "Set Transformer: A Framework for Attention-based
 Permutation-Invariant Neural Networks", ICML 2019.
 }
 \seealso{
-\code{\link{InducedSelfAttentionBlock}}, \code{\link{KVCache}},
+\code{\link{induced_self_attention_block}}, \code{\link{KVCache}},
 \code{\link{KVCacheEntry}}
 }
