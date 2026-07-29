@@ -2,7 +2,9 @@ test_that("tab_icl2_control() returns a classed list with col/row/icl stages", {
   cfg <- tab_icl2_control()
   expect_s3_class(cfg, "tab_icl2_control")
   expect_type(cfg, "list")
-  expect_true(all(c("col", "row", "icl", "ignore_pretraining_limits") %in% names(cfg)))
+  expect_true(all(
+    c("col", "row", "icl", "ignore_pretraining_limits") %in% names(cfg)
+  ))
   expect_type(cfg$col, "list")
   expect_type(cfg$row, "list")
   expect_type(cfg$icl, "list")
@@ -30,7 +32,10 @@ test_that("ignore_pretraining_limits = TRUE is accepted and stored", {
 })
 
 test_that("ignore_pretraining_limits must be logical", {
-  expect_error(tab_icl2_control(ignore_pretraining_limits = "yes"), "ignore_pretraining_limits")
+  expect_error(
+    tab_icl2_control(ignore_pretraining_limits = "yes"),
+    "ignore_pretraining_limits"
+  )
 })
 
 test_that("top-level params propagate to all stages", {
@@ -97,7 +102,7 @@ test_that("invalid offload value is rejected", {
 })
 
 test_that("safety_factor out of range is rejected", {
-  expect_error(tab_icl2_control(safety_factor = 1.5),  "safety_factor")
+  expect_error(tab_icl2_control(safety_factor = 1.5), "safety_factor")
   expect_error(tab_icl2_control(safety_factor = -0.1), "safety_factor")
 })
 
@@ -132,5 +137,8 @@ test_that("inference_config() is an alias for tab_icl2_control()", {
 
 test_that("print works without error", {
   expect_no_error(print(tab_icl2_control()))
-  expect_no_error(print(tab_icl2_control(use_amp = FALSE, ignore_pretraining_limits = TRUE)))
+  expect_no_error(print(tab_icl2_control(
+    use_amp = FALSE,
+    ignore_pretraining_limits = TRUE
+  )))
 })

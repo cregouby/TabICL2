@@ -33,7 +33,7 @@ test_that("isotonic_regression_pava enforces monotonicity", {
 
 test_that("isotonic_regression_pava works with weights", {
   y <- torch_tensor(c(1.0, 3.0, 2.0, 4.0))
-  w <- torch_tensor(c(1.0, 1.0, 2.0, 1.0))  # Higher weight on 3rd element
+  w <- torch_tensor(c(1.0, 1.0, 2.0, 1.0)) # Higher weight on 3rd element
 
   result <- isotonic_regression_pava(y, weights = w)
 
@@ -115,7 +115,11 @@ test_that("estimate_exp_tail_params returns valid parameters", {
   quantiles <- torch_linspace(0.0, 10.0, 100)$unsqueeze(1)
   alpha_levels <- torch_linspace(0.01, 0.99, 100)
 
-  params <- estimate_exp_tail_params(quantiles, alpha_levels, num_tail_quantiles = 20L)
+  params <- estimate_exp_tail_params(
+    quantiles,
+    alpha_levels,
+    num_tail_quantiles = 20L
+  )
 
   expect_true("beta_l" %in% names(params))
   expect_true("beta_r" %in% names(params))
@@ -136,7 +140,11 @@ test_that("estimate_gpd_tail_params returns valid parameters", {
   quantiles <- torch_linspace(0.0, 10.0, 100)$unsqueeze(1)
   alpha_levels <- torch_linspace(0.01, 0.99, 100)
 
-  params <- estimate_gpd_tail_params(quantiles, alpha_levels, num_tail_quantiles = 20L)
+  params <- estimate_gpd_tail_params(
+    quantiles,
+    alpha_levels,
+    num_tail_quantiles = 20L
+  )
 
   expect_named(params, c("eta_l", "mu_l", "eta_r", "mu_r"))
 
@@ -151,7 +159,6 @@ test_that("estimate_gpd_tail_params returns valid parameters", {
   expect_lte(as.numeric(params$eta_l), cfg$MAX_ETA + cfg$TOL)
   expect_gte(as.numeric(params$eta_r), cfg$MIN_ETA - cfg$TOL)
   expect_lte(as.numeric(params$eta_r), cfg$MAX_ETA + cfg$TOL)
-
 })
 
 test_that("QuantileDistribution initializes with exponential tails", {
@@ -368,7 +375,7 @@ test_that("QuantileDistribution pinball approximates crps", {
   expect_equal_to_r(
     crps_numerical,
     as.array(crps_analytical),
-    tolerance = 0.1  # Numerical approximation
+    tolerance = 0.1 # Numerical approximation
   )
 })
 
@@ -379,7 +386,7 @@ test_that("QuantileDistribution sample returns correct shape", {
   # Single sample
   sample_single <- dist$sample()
   expect_tensor(sample_single)
-  expect_equal(sample_single$dim(), 0)  # Scalar
+  expect_equal(sample_single$dim(), 0) # Scalar
 
   # Multiple samples
   samples <- dist$sample(c(100))
@@ -410,11 +417,14 @@ test_that("QuantileDistribution sample statistics match distribution", {
 
 test_that("QuantileDistribution works with batch input", {
   # Batch of 3 distributions
-  quantiles <- torch_stack(list(
-    torch_linspace(-5.0, 5.0, 50),
-    torch_linspace(-3.0, 7.0, 50),
-    torch_linspace(-8.0, 2.0, 50)
-  ), dim = 1)
+  quantiles <- torch_stack(
+    list(
+      torch_linspace(-5.0, 5.0, 50),
+      torch_linspace(-3.0, 7.0, 50),
+      torch_linspace(-8.0, 2.0, 50)
+    ),
+    dim = 1
+  )
 
   dist <- QuantileDistribution(quantiles = quantiles, tail_type = "exp")
 
@@ -470,7 +480,11 @@ test_that("QuantileDistribution handles custom alpha_levels", {
   )
 
   expect_equal(dist$num_quantiles, 10)
-  expect_equal_to_r(dist$alpha_levels, as.array(custom_alphas), tolerance = 1e-6)
+  expect_equal_to_r(
+    dist$alpha_levels,
+    as.array(custom_alphas),
+    tolerance = 1e-6
+  )
 })
 
 test_that("QuantileDistribution numerical stability in extreme tails", {
@@ -518,7 +532,7 @@ test_that("quantile_to_distribution module forward works", {
 
   # Batch of quantile predictions
   quantiles <- torch_randn(c(8, 50))
-  quantiles <- torch_sort(quantiles, dim = -1)[[1]]  # Make monotonic
+  quantiles <- torch_sort(quantiles, dim = -1)[[1]] # Make monotonic
 
   dist <- module(quantiles)
 
@@ -562,7 +576,7 @@ test_that("QuantileDistribution CRPS for GPD tails", {
   expect_tensor(crps_values)
   expect_tensor_shape(crps_values, observations$shape)
   expect_gte(min(as.numeric(crps_values)), 0.0)
-  expect_lt(max(as.numeric(crps_values)), 1e4)  # Within MAX_CRPS
+  expect_lt(max(as.numeric(crps_values)), 1e4) # Within MAX_CRPS
 })
 
 test_that("QuantileDistribution handles edge case with few quantiles", {
@@ -595,7 +609,7 @@ test_that("QuantileDistribution icdf handles scalar input", {
   q_value <- dist$icdf(alpha)
 
   expect_tensor(q_value)
-  expect_tensor_shape(q_value$squeeze(), integer(0))  # Scalar output
+  expect_tensor_shape(q_value$squeeze(), integer(0)) # Scalar output
 })
 
 test_that("QuantileDistribution cdf handles scalar input", {

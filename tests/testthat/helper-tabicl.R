@@ -38,8 +38,14 @@ unlink_model_file <- function() {
     col_cache = list(
       kv = list(
         layer1 = list(
-          key = structure(list(dtype = dtype %||% torch_float32()), class = "mock_tensor"),
-          value = structure(list(dtype = dtype %||% torch_float32()), class = "mock_tensor")
+          key = structure(
+            list(dtype = dtype %||% torch_float32()),
+            class = "mock_tensor"
+          ),
+          value = structure(
+            list(dtype = dtype %||% torch_float32()),
+            class = "mock_tensor"
+          )
         )
       )
     ),
@@ -58,7 +64,11 @@ unlink_model_file <- function() {
   }
 }
 
-expect_tensor_properties <- function(x, expected_shape = NULL, expected_dtype = NULL) {
+expect_tensor_properties <- function(
+  x,
+  expected_shape = NULL,
+  expected_dtype = NULL
+) {
   if (inherits(x, "torch_tensor")) {
     if (!is.null(expected_shape)) {
       expect_tensor_shape(x, expected_shape)

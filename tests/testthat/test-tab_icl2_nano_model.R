@@ -119,7 +119,11 @@ test_that("Rope forward computes rotary encoding", {
   x <- torch_randn(1L, 2L, 5L, 8L)
   output <- rope(x)
   expect_tensor_shape(output, c(1L, 2L, 5L, 8L))
-  expect_equal_to_r(output$norm(p = 2L, dim = -1), as_array(x$norm(p = 2L, dim = -1)), tolerance = 1e-5)
+  expect_equal_to_r(
+    output$norm(p = 2L, dim = -1),
+    as_array(x$norm(p = 2L, dim = -1)),
+    tolerance = 1e-5
+  )
 })
 
 test_that("Rope forward caches positional encodings", {
@@ -142,11 +146,13 @@ test_that("QASSMax initializes with zeroed query modulation", {
 })
 
 test_that("QASSMax forward scales with sequence length", {
-  torch::with_torch_manual_seed({
-    ssmax <- QASSMax(num_heads = 2L, head_dim = 8L)
-    q <- torch_randn(1L, 2L, 10L, 8L)
+  torch::with_torch_manual_seed(
+    {
+      ssmax <- QASSMax(num_heads = 2L, head_dim = 8L)
+      q <- torch_randn(1L, 2L, 10L, 8L)
     },
-    seed = 92)
+    seed = 92
+  )
   out_short <- ssmax(q, n = 10L)
   out_long <- ssmax(q, n = 100L)
   expect_tensor_shape(out_short, c(1L, 2L, 10L, 8L))
@@ -156,7 +162,12 @@ test_that("QASSMax forward scales with sequence length", {
 })
 
 test_that("TransformerBlock initializes components", {
-  block <- TransformerBlock(embed_dim = 32L, num_heads = 4L, use_rope = TRUE, ssmax = TRUE)
+  block <- TransformerBlock(
+    embed_dim = 32L,
+    num_heads = 4L,
+    use_rope = TRUE,
+    ssmax = TRUE
+  )
   expect_true(inherits(block$rope, "nn_module"))
   expect_true(inherits(block$ssmax_layer, "nn_module"))
   expect_true(inherits(block$mlp, "nn_sequential"))
@@ -194,21 +205,34 @@ test_that("TransformerBlock col_attn transposes correctly", {
 })
 
 test_that("InducedTransformerBlock initializes", {
-  block <- InducedTransformerBlock(embed_dim = 24L, num_heads = 3L, n_inducing = 16L, ssmax = TRUE)
+  block <- InducedTransformerBlock(
+    embed_dim = 24L,
+    num_heads = 3L,
+    n_inducing = 16L,
+    ssmax = TRUE
+  )
   expect_tensor_shape(block$inducing_vectors, c(1L, 16L, 24L))
   expect_true(inherits(block$tfm1, "nn_module"))
   expect_true(inherits(block$tfm2, "nn_module"))
 })
 
 test_that("InducedTransformerBlock forward uses inducing vectors", {
-  block <- InducedTransformerBlock(embed_dim = 16L, num_heads = 2L, n_inducing = 8L)
+  block <- InducedTransformerBlock(
+    embed_dim = 16L,
+    num_heads = 2L,
+    n_inducing = 8L
+  )
   q <- torch_randn(2L, 10L, 16L)
   output <- block(q)
   expect_tensor_shape(output, c(2L, 10L, 16L))
 })
 
 test_that("InducedTransformerBlock col_attn delegates to tfm2", {
-  block <- InducedTransformerBlock(embed_dim = 16L, num_heads = 2L, n_inducing = 8L)
+  block <- InducedTransformerBlock(
+    embed_dim = 16L,
+    num_heads = 2L,
+    n_inducing = 8L
+  )
   q <- torch_randn(2L, 3L, 4L, 16L)
   output <- block$col_attn(q)
   expect_tensor_shape(output, c(2L, 3L, 4L, 16L))
@@ -234,7 +258,11 @@ test_that("NanoTabICLv2 standardization uses training subset only", {
   x[, 1:6, ..] <- x[, 1:6, ..] * 10 + 5
   train_std <- x[, 1:6, ..]$std(dim = 2, unbiased = FALSE, keepdim = TRUE)
   x_norm <- x / (train_std + 1e-8)
-  train_std_after <- x_norm[, 1:6, ..]$std(dim = 2, unbiased = FALSE, keepdim = TRUE)
+  train_std_after <- x_norm[, 1:6, ..]$std(
+    dim = 2,
+    unbiased = FALSE,
+    keepdim = TRUE
+  )
   expect_true(all(abs(as_array(train_std_after) - 1) < 0.01))
 })
 
@@ -247,9 +275,14 @@ test_that("NanoTabICLv2 CLS token expansion matches batch and rows", {
 })
 
 test_that("NanoTabICLv2 output MLP produces correct final dimension", {
-  embed_dim = 16L
-  col_n_cls = 2L
-  model <- NanoTabICLv2(max_classes = 6L, out_dim = 6L, embed_dim = embed_dim, col_n_cls = col_n_cls)
+  embed_dim <- 16L
+  col_n_cls <- 2L
+  model <- NanoTabICLv2(
+    max_classes = 6L,
+    out_dim = 6L,
+    embed_dim = embed_dim,
+    col_n_cls = col_n_cls
+  )
   icl_dim <- embed_dim * col_n_cls
   expect_tensor_shape(model$out_mlp[[1]]$weight, c(64L, icl_dim))
   expect_tensor_shape(model$out_mlp[[3]]$weight, c(6L, 64L))
@@ -276,8 +309,11 @@ test_that("NanoTabICLv2 handles different embed_dim values", {
 
 test_that("NanoTabICLv2 handles different block counts", {
   model <- NanoTabICLv2(
-    max_classes = 4L, out_dim = 4L,
-    col_n_block = 1L, row_n_block = 2L, icl_n_block = 4L
+    max_classes = 4L,
+    out_dim = 4L,
+    col_n_block = 1L,
+    row_n_block = 2L,
+    icl_n_block = 4L
   )
   expect_equal(length(model$col_blocks), 1L)
   expect_equal(length(model$row_blocks), 2L)
@@ -286,8 +322,12 @@ test_that("NanoTabICLv2 handles different block counts", {
 
 test_that("NanoTabICLv2 handles different nhead values", {
   model <- NanoTabICLv2(
-    max_classes = 3L, out_dim = 3L,
-    col_n_head = 4L, row_n_head = 2L, icl_n_head = 8L, embed_dim = 32L
+    max_classes = 3L,
+    out_dim = 3L,
+    col_n_head = 4L,
+    row_n_head = 2L,
+    icl_n_head = 8L,
+    embed_dim = 32L
   )
   expect_equal(model$col_blocks[[1]]$tfm1$num_heads, 4L)
   expect_equal(model$row_blocks[[1]]$num_heads, 2L)
@@ -315,18 +355,24 @@ test_that("NanoTabICLv2 output varies with input", {
 })
 
 test_that("NanoTabICLv2 reproducibility with fixed seed", {
-  torch::with_torch_manual_seed({
-    model1 <- NanoTabICLv2(max_classes = 3L, out_dim = 3L)
-    x1 <- torch_randn(1L, 10L, 3L)
-    y1 <- torch_randint(1, 3L, size = c(1L, 6L))
-    out1 <- model1(x1, y1)
-  }, seed = 1792)
-  torch::with_torch_manual_seed({
-    model2 <- NanoTabICLv2(max_classes = 3L, out_dim = 3L)
-    x2 <- torch_randn(1L, 10L, 3L)
-    y2 <- torch_randint(1, 3L, size = c(1L, 6L))
-    out2 <- model2(x2, y2)
-  }, seed = 1792)
+  torch::with_torch_manual_seed(
+    {
+      model1 <- NanoTabICLv2(max_classes = 3L, out_dim = 3L)
+      x1 <- torch_randn(1L, 10L, 3L)
+      y1 <- torch_randint(1, 3L, size = c(1L, 6L))
+      out1 <- model1(x1, y1)
+    },
+    seed = 1792
+  )
+  torch::with_torch_manual_seed(
+    {
+      model2 <- NanoTabICLv2(max_classes = 3L, out_dim = 3L)
+      x2 <- torch_randn(1L, 10L, 3L)
+      y2 <- torch_randint(1, 3L, size = c(1L, 6L))
+      out2 <- model2(x2, y2)
+    },
+    seed = 1792
+  )
   expect_equal_to_r(out1, as_array(out2), tolerance = 1e-6)
 })
 
@@ -334,12 +380,15 @@ test_that("NanoTabICLv2 state dict contains expected keys", {
   model <- NanoTabICLv2(max_classes = 4L, out_dim = 4L)
   state <- model$state_dict()
   expected_keys <- c(
-    "x_embed.weight", "x_embed.bias",
+    "x_embed.weight",
+    "x_embed.bias",
     "y_embed_in.embedding.weight",
     "y_embed_icl.embedding.weight",
     "row_cls_tokens",
-    "row_ln.weight", "row_ln.bias",
-    "out_ln.weight", "out_ln.bias"
+    "row_ln.weight",
+    "row_ln.bias",
+    "out_ln.weight",
+    "out_ln.bias"
   )
   purrr::walk(expected_keys, function(key) {
     expect_true(key %in% names(state))

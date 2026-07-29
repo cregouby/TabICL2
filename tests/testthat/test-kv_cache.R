@@ -1,6 +1,12 @@
 # Test fixture helpers
-make_entry <- function(batch = 2, heads = 4, seq = 10, dim = 64,
-                        device = "cpu", dtype = torch_float32()) {
+make_entry <- function(
+  batch = 2,
+  heads = 4,
+  seq = 10,
+  dim = 64,
+  device = "cpu",
+  dtype = torch_float32()
+) {
   KVCacheEntry$new(
     key = torch_randn(batch, heads, seq, dim, device = device, dtype = dtype),
     value = torch_randn(batch, heads, seq, dim, device = device, dtype = dtype)
@@ -11,8 +17,14 @@ make_empty_entry <- function() {
   KVCacheEntry$new()
 }
 
-make_cache <- function(n_layers = 3, batch = 2, heads = 4, seq = 10, dim = 64,
-                        dtype = torch_float32()) {
+make_cache <- function(
+  n_layers = 3,
+  batch = 2,
+  heads = 4,
+  seq = 10,
+  dim = 64,
+  dtype = torch_float32()
+) {
   kv <- list()
   for (i in seq_len(n_layers)) {
     kv[[as.character(i)]] <- make_entry(batch, heads, seq, dim, dtype = dtype)
@@ -35,7 +47,6 @@ make_tab_cache <- function(batch = 2, train_size = 100, n_features = 20,
     num_classes = num_classes
   )
 }
-
 
 
 test_that("KVCacheEntry initialization creates empty invalid entry", {
@@ -143,7 +154,6 @@ test_that("KVCacheEntry stores and retrieves correct tensor values", {
 })
 
 
-
 # kv_cache_entry_concat Tests
 
 test_that("kv_cache_entry_concat of empty list returns empty entry", {
@@ -195,7 +205,6 @@ test_that("kv_cache_entry_concat preserves float64 dtype", {
 
   expect_tensor_dtype(result$key, torch_float64())
 })
-
 
 
 # KVCache Tests
@@ -326,7 +335,6 @@ test_that("KVCache preallocate skips invalid reference entries", {
 })
 
 
-
 # kv_cache_concat Tests
 
 test_that("kv_cache_concat of empty list returns empty cache", {
@@ -373,7 +381,6 @@ test_that("kv_cache_concat preserves float64 dtype", {
 
   expect_tensor_dtype(result$kv[["1"]]$key, torch_float64())
 })
-
 
 
 # TabICLCache Tests
@@ -524,7 +531,6 @@ test_that("TabICLCache to preserves empty sub caches", {
 })
 
 
-
 # tabicl_cache_concat Tests
 
 test_that("tabicl_cache_concat of empty list returns empty TabICLCache", {
@@ -588,7 +594,6 @@ test_that("tabicl_cache_concat of fully empty caches returns empty", {
   expect_equal(result$train_shape[1], 5)
   expect_equal(result$cache_type(), "empty")
 })
-
 
 
 # Integration Tests

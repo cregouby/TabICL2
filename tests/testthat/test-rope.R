@@ -3,8 +3,10 @@
 test_that("rotate_half_interleaved preserves shape and rotates correctly", {
   # Input: [1, 2, 3, 4] -> pairs (1,2) and (3,4)
   # Expected: [-2, 1, -4, 3]
-  x <- torch_tensor(matrix(c(1, 2, 3, 4, 5, 6, 7, 8), nrow = 2, ncol = 4, byrow = TRUE),
-                    dtype = torch_float())
+  x <- torch_tensor(
+    matrix(c(1, 2, 3, 4, 5, 6, 7, 8), nrow = 2, ncol = 4, byrow = TRUE),
+    dtype = torch_float()
+  )
 
   result <- TabICL2:::rotate_half_interleaved(x)
 
@@ -12,24 +14,30 @@ test_that("rotate_half_interleaved preserves shape and rotates correctly", {
   expect_tensor_shape(result, c(2L, 4L))
   expect_tensor_dtype(result, torch_float())
 
-  expected <- torch_tensor(matrix(c(-2, 1, -4, 3, -6, 5, -8, 7), nrow = 2, ncol = 4, byrow = TRUE),
-                           dtype = torch_float())
+  expected <- torch_tensor(
+    matrix(c(-2, 1, -4, 3, -6, 5, -8, 7), nrow = 2, ncol = 4, byrow = TRUE),
+    dtype = torch_float()
+  )
   expect_equal_to_r(result, as.array(expected))
 })
 
 test_that("rotate_half_contiguous preserves shape and rotates correctly", {
   # Input: [1, 2, 3, 4] -> halves [1, 2] and [3, 4]
   # Expected: [-3, -4, 1, 2]
-  x <- torch_tensor(matrix(c(1, 2, 3, 4, 5, 6, 7, 8), nrow = 2, ncol = 4, byrow = TRUE),
-                    dtype = torch_float())
+  x <- torch_tensor(
+    matrix(c(1, 2, 3, 4, 5, 6, 7, 8), nrow = 2, ncol = 4, byrow = TRUE),
+    dtype = torch_float()
+  )
 
   result <- TabICL2:::rotate_half_contiguous(x)
 
   expect_tensor(result)
   expect_tensor_shape(result, c(2L, 4L))
 
-  expected <- torch_tensor(matrix(c(-3, -4, 1, 2, -7, -8, 5, 6), nrow = 2, ncol = 4, byrow = TRUE),
-                           dtype = torch_float())
+  expected <- torch_tensor(
+    matrix(c(-3, -4, 1, 2, -7, -8, 5, 6), nrow = 2, ncol = 4, byrow = TRUE),
+    dtype = torch_float()
+  )
   expect_equal_to_r(result, as.array(expected))
 })
 
@@ -108,7 +116,11 @@ test_that("RotaryEmbedding initializes correctly with different freqs_for", {
   rope_pixel <- RotaryEmbedding(dim = 64L, freqs_for = "pixel", max_freq = 10)
   expect_tensor(rope_pixel$freqs)
 
-  rope_const <- RotaryEmbedding(dim = 64L, freqs_for = "constant", num_freqs = 5L)
+  rope_const <- RotaryEmbedding(
+    dim = 64L,
+    freqs_for = "constant",
+    num_freqs = 5L
+  )
   expect_tensor(rope_const$freqs)
   expect_equal(rope_const$freqs$shape, c(5L))
 })
@@ -161,8 +173,8 @@ test_that("RotaryEmbedding rotate_queries_and_keys works with XPOS", {
 
 test_that("RotaryEmbedding rotate_queries_with_cached_keys handles different lengths", {
   rope <- RotaryEmbedding(dim = 64L, use_xpos = TRUE)
-  q <- torch_randn(2L, 4L, 64L)   # q shorter
-  k <- torch_randn(2L, 10L, 64L)  # k longer
+  q <- torch_randn(2L, 4L, 64L) # q shorter
+  k <- torch_randn(2L, 10L, 64L) # k longer
 
   result <- rope$rotate_queries_with_cached_keys(q, k)
 

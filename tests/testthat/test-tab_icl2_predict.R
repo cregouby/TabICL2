@@ -28,13 +28,16 @@ test_that("classifier takes `training_set_limit` into account", {
 })
 
 test_that("Training regression for data.frame and formula, with different num_quantiles", {
-
   expect_no_error(
-    fit <- tab_icl2(ames_train_val, y, config = tab_icl2_config(num_quantiles = 19))
+    fit <- tab_icl2(
+      ames_train_val,
+      y,
+      config = tab_icl2_config(num_quantiles = 19)
+    )
   )
   expect_s3_class(fit$blueprint$ptypes$outcomes, "tbl_df")
   expect_named(fit$blueprint$ptypes$outcomes, ".outcome")
-  expect_all_true(purrr::map_lgl(fit$blueprint$ptypes, ~nrow(.x) == 0L))
+  expect_all_true(purrr::map_lgl(fit$blueprint$ptypes, ~ nrow(.x) == 0L))
 
   expect_no_error(
     pred <- predict(fit, ames_val)
@@ -50,7 +53,6 @@ test_that("Training regression for data.frame and formula, with different num_qu
   expect_named(augm, c(".pred", ".outcome"))
   expect_type(augm$.pred, "double")
   expect_length(augm$.pred, nrow(ames_train))
-
 
   expect_no_error(
     fit <- tab_icl2(Sale_Price ~ ., data = ames_split)
@@ -73,7 +75,6 @@ test_that("Training regression for data.frame and formula, with different num_qu
 })
 
 test_that("Training classification works for data.frame", {
-
   expect_no_error(
     fit <- tab_icl2(attrix, attriy)
   )
@@ -87,17 +88,18 @@ test_that("Training classification works for data.frame", {
 
   expect_no_error(
     # data.frame require a `.outcome` column due to mold(x.y) not capturing y name
-    augm <- augment(fit, attrition[ids[1:256],] %>% rename(.outcome = "Attrition"))
+    augm <- augment(
+      fit,
+      attrition[ids[1:256], ] %>% rename(.outcome = "Attrition")
+    )
   )
   expect_named(augm, c(".pred_No", ".pred_Yes", ".pred_class", ".outcome"))
   expect_s3_class(augm$.pred_class, "factor")
   expect_length(augm$.pred_class, length(attriy))
-
 })
 
 
 test_that("Training classification from a recipe", {
-
   rec <- recipe(Attrition ~ ., data = attrition) %>%
     step_normalize(all_numeric(), -all_outcomes())
 
@@ -118,14 +120,12 @@ test_that("Training classification from a recipe", {
   expect_named(augm, c(".pred_No", ".pred_Yes", ".pred_class", "Attrition"))
   expect_type(augm$.pred_class, "integer")
   expect_length(augm$.pred_class, nrow(rsample::training(attri_split)))
-
 })
 
 test_that("Training regression for recipe works with pretrained model", {
-
   rec <- recipe(Sale_Price ~ ., data = ames) %>%
     step_zv(all_predictors()) %>%
-    step_log(all_outcomes())  %>%
+    step_log(all_outcomes()) %>%
     step_normalize(all_numeric())
 
   expect_no_error(
@@ -150,7 +150,6 @@ test_that("Training regression for recipe works with pretrained model", {
 
 
 test_that("Training classifier for recipe works with pretrained model", {
-
   rec <- recipe(Attrition ~ ., data = attrition) %>%
     step_normalize(all_numeric(), -all_outcomes())
 
@@ -171,21 +170,29 @@ test_that("Training classifier for recipe works with pretrained model", {
   expect_named(augm, c(".pred_No", ".pred_Yes", ".pred_class", "Attrition"))
   expect_type(augm$.pred_class, "integer")
   expect_length(augm$.pred_class, nrow(rsample::training(attri_split)))
-
 })
 
 test_that("tab_icl2 fits with file:// models", {
   skip_if_not(torch::torch_is_installed())
 
-  mod <- tab_icl2(species ~ island + bill_len + bill_dep + sex, data = rsample::initial_split(penguins),
-                  model_version = paste0("file://",rappdirs::user_cache_dir("torch/TabICL2/tabicl_classifier_v2.pth"))
+  mod <- tab_icl2(
+    species ~ island + bill_len + bill_dep + sex,
+    data = rsample::initial_split(penguins),
+    model_version = paste0(
+      "file://",
+      rappdirs::user_cache_dir("torch/TabICL2/tabicl_classifier_v2.pth")
+    )
   )
   expect_s3_class(mod, "tab_icl_v2")
 
-
-  mod <- tab_icl2(am ~ mpg + wt, data = rsample::initial_split(mtcars),
-                  model_version = paste0("file://",rappdirs::user_cache_dir("torch/TabICL2/tabicl_regressor_v2.pth")),
-                  config = tab_icl2_config(num_quantiles = 5))
+  mod <- tab_icl2(
+    am ~ mpg + wt,
+    data = rsample::initial_split(mtcars),
+    model_version = paste0(
+      "file://",
+      rappdirs::user_cache_dir("torch/TabICL2/tabicl_regressor_v2.pth")
+    ),
+    config = tab_icl2_config(num_quantiles = 5)
+  )
   expect_s3_class(mod, "tab_icl_v2")
-
 })
