@@ -1,4 +1,7 @@
+url: https://cregouby.github.io/TabICL2/
+
 template:
+  bootstrap: 5
   params:
     bootswatch: united
 
