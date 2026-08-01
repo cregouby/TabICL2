@@ -17,11 +17,9 @@ test_that("ICLearning initializes correctly for classification", {
   state <- icl$state_dict()
   expect_true(length(state) > 0)
 
-  expect_true(is_torch_tensor(
-    icl$tf_icl$blocks[[1]]$multihead_attn1$linear1$weight
-  ))
-  expect_true(is_torch_tensor(icl$y_encoder$weight))
-  expect_true(is_torch_tensor(icl$decoder[[1]]$weight))
+  expect_tensor(icl$tf_icl$blocks[[1]]$multihead_attn1$linear1$weight)
+  expect_tensor(icl$y_encoder$linear$weight)
+  expect_tensor(icl$decoder[[1]]$weight)
 })
 
 test_that("ICLearning initializes correctly for regression", {
@@ -122,7 +120,7 @@ test_that("ICLearning inference mode returns probabilities by default", {
 
   # Probabilities should sum to ~1
   probs_sum <- out$sum(dim = -1L)
-  expect_equal_to_r(probs_sum,  array(1L, dim = probs_sum$shape), atol = 1e-4)
+  expect_equal_to_r(probs_sum,  array(1L, dim = probs_sum$shape), tolerance = 1e-6)
 })
 
 test_that("ICLearning inference mode returns logits when requested", {

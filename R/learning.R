@@ -137,7 +137,7 @@ ICLearning <- torch::nn_module(
 
   .fit_node = function(node, R, y, current_depth) {
     # Recursively build a node in the hierarchical classification tree
-    unique_classes <- .torch_unique(y)$to(dtype = torch_int())
+    unique_classes <- .torch_unique(y)$values$to(dtype = torch_int())
     node$classes_ <- unique_classes
 
     if (length(unique_classes) <= self$max_classes) {
@@ -192,7 +192,7 @@ ICLearning <- torch::nn_module(
 
   .label_encoding = function(y) {
     # Remap target values to contiguous integers starting from 0
-    unique_result <- .torch_unique(y, return_inverse = TRUE)
+    unique_result <- .torch_unique(y, return_inverse = TRUE)$values
     unique_vals <- unique_result[[1L]]
     inverse <- unique_result[[2L]]
     return(inverse)
@@ -237,7 +237,7 @@ ICLearning <- torch::nn_module(
       out <- out[, (train_size + 1L):N, ..]
     } else {
       # Classification: slice to actual number of classes
-      num_classes <- length(.torch_unique(y_train[1L, ..]))
+      num_classes <- .torch_unique(y_train[1L, ..])$length
       out <- out[, (train_size + 1L):N, 1:num_classes]
 
       if (!return_logits) {
@@ -319,11 +319,11 @@ ICLearning <- torch::nn_module(
       out <- self$.predict_standard(R, y_train)
     } else {
       # Classification
-      num_classes <- length(.torch_unique(y_train[1L, ..]))
+      num_classes <- .torch_unique(y_train[1L, ..])$length
 
       # Verify all tables have same number of classes
       for (i in seq_len(y_train$shape[1L])) {
-        if (length(.torch_unique(y_train[i, ..])) != num_classes) {
+        if (.torch_unique(y_train[1L, ..])$length != num_classes) {
           value_error("All tables must have the same number of classes")
         }
       }
@@ -501,7 +501,7 @@ ICLearning <- torch::nn_module(
 
       # Check for many-class classification (not supported with caching)
       if (self$max_classes > 0L) {
-        num_classes <- length(.torch_unique(y_train[1L, ..]))
+        num_classes <- .torch_unique(y_train[1L, ..])$length
         if (num_classes > self$max_classes) {
           value_error(
             "KV caching is not supported for classification with more classes ",

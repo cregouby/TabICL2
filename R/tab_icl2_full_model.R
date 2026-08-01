@@ -604,7 +604,7 @@ TabICLv2 <- torch::nn_module(
       if (is.null(X_train) || is.null(y_train)) {
         value_error("X_train and y_train are required when store_cache = TRUE.")
       }
-      num_classes <- if (self$max_classes > 0L) length(.torch_unique(y_train[1L, , drop = FALSE])) else 0L
+      num_classes <- if (self$max_classes > 0L) .torch_unique(y_train[1L, , drop=FALSE])$length else 0L
       self$._cache <- TabICLCache(train_shape = X_train$shape, num_classes = num_classes)
 
       X <- if (is.null(X_test)) X_train else torch_cat(list(X_train, X_test), dim = 1L)

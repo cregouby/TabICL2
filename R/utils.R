@@ -131,6 +131,7 @@ load_checkpoint_path <- function(model_version, progress = TRUE) {
 #'   - `inverse`: tensor of same shape as input mapping each element to its
 #'     position in `values` (0-based indices, matching PyTorch semantics)
 #' @keywords internal
+#' @noRd
 .torch_unique <- function(input, return_inverse = FALSE) {
   # Move to CPU and convert to R array
   original_shape <- input$shape
@@ -145,7 +146,7 @@ load_checkpoint_path <- function(model_version, progress = TRUE) {
                                 device = input$device)
 
   if (!return_inverse) {
-    return(values_tensor)
+    return(list(values = values_tensor, length = length(unique_vals)))
   }
 
   # Build inverse mapping: index of each element in unique_vals
@@ -159,5 +160,5 @@ load_checkpoint_path <- function(model_version, progress = TRUE) {
     inverse_tensor <- inverse_tensor$view(original_shape)
   }
 
-  list(values = values_tensor, inverse = inverse_tensor)
+  list(values = values_tensor, inverse = inverse_tensor, length = length(unique_vals))
 }

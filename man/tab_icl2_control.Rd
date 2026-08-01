@@ -20,7 +20,20 @@ tab_icl2_control(
   ...
 )
 
-inference_config(...)
+inference_config(
+  device = NULL,
+  use_amp = TRUE,
+  use_fa3 = TRUE,
+  verbose = FALSE,
+  min_batch_size = 1L,
+  safety_factor = 0.8,
+  offload = "auto",
+  ignore_pretraining_limits = FALSE,
+  col_config = list(),
+  row_config = list(),
+  icl_config = list(),
+  ...
+)
 }
 \arguments{
 \item{device}{A character string or \code{NULL} for the torch device (e.g.,
