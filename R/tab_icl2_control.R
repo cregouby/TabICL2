@@ -218,4 +218,4 @@ print.tab_icl2_control <- function(x, ...) {
 
 #' @export
 #' @rdname tab_icl2_control
-inference_config <- function(...) tab_icl2_control(...)
+inference_config <- tab_icl2_control

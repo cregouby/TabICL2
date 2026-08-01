@@ -160,7 +160,16 @@ ColEmbedding <- torch::nn_module(
         divisor <- divisor * bases[i]
       }
     }
-    (y$to(dtype = torch_long()) %/% divisor) %% bases[digit_idx + 1L]
+    # Convert y to 0-based before compute
+    y_0based <- y$to(dtype = torch_long()) - 1L
+
+    # Compute digit 0-based
+    digit_0based <- (y_0based %/% divisor) %% bases[digit_idx + 1L]
+
+    # back to 1-based
+    digit_1based <- digit_0based + 1L
+
+    return(digit_1based)
   },
 
   .compute_embeddings = function(features, train_size, y_train = NULL, embed_with_test = FALSE) {

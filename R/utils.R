@@ -116,3 +116,48 @@ load_checkpoint_path <- function(model_version, progress = TRUE) {
   return(load_state_dict(path))
 }
 
+#' Emulate torch.unique() for R {torch}
+#'
+#' Returns unique values of a tensor, optionally with inverse indices.
+#' Implementation goes through R for simplicity since this is used on small
+#' label tensors (not performance-critical).
+#'
+#' @param input Tensor. Input tensor.
+#' @param return_inverse Logical. If `TRUE`, also return inverse indices
+#'   that reconstruct the input from unique values.
+#' @return If `return_inverse = FALSE`: a 1D tensor of unique values.
+#'   If `return_inverse = TRUE`: a list with two elements:
+#'   - `values`: 1D tensor of unique values
+#'   - `inverse`: tensor of same shape as input mapping each element to its
+#'     position in `values` (0-based indices, matching PyTorch semantics)
+#' @keywords internal
+.torch_unique <- function(input, return_inverse = FALSE) {
+  # Move to CPU and convert to R array
+  original_shape <- input$shape
+  flat_array <- as.array(input$detach()$cpu()$flatten())
+
+  # Use base R unique (sorted by default for numeric)
+  unique_vals <- sort(unique(flat_array))
+
+  # Convert back to tensor on original device/dtype
+  values_tensor <- torch_tensor(unique_vals,
+                                dtype = input$dtype,
+                                device = input$device)
+
+  if (!return_inverse) {
+    return(values_tensor)
+  }
+
+  # Build inverse mapping: index of each element in unique_vals
+  # PyTorch returns 0-based indices
+  inverse_flat <- match(flat_array, unique_vals) - 1L  # convert to 0-based
+  inverse_tensor <- torch_tensor(inverse_flat,
+                                 dtype = torch_long(),
+                                 device = input$device)
+
+  if (length(original_shape) > 1L) {
+    inverse_tensor <- inverse_tensor$view(original_shape)
+  }
+
+  list(values = values_tensor, inverse = inverse_tensor)
+}

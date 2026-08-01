@@ -36,27 +36,32 @@ one_hot_and_linear <- nn_module(
   "OneHotAndLinear",
   inherit = nn_linear,
   initialize = function(num_classes, embed_dim) {
-    # Parent nn_linear: maps one-hot (num_classes) to embed_dim
-    super$initialize(num_classes, embed_dim)
-    self$num_classes <- num_classes
-    self$embed_dim <- embed_dim
+    self$embedding <- nn_embedding(num_classes, embed_dim)
+    self$linear <- nn_linear(num_classes, embed_dim)
+
+    bound <- 1 / sqrt(num_classes)
+    nn_init_uniform_(self$embedding$weight, -bound, bound)
+    nn_init_uniform_(self$linear$weight, -bound, bound)
   },
 
-  # Transform integer indices to dense embeddings
-  #
-  # @param src Integer tensor of shape `(batch_size, sequence_length)` containing
-  #   category indices (0-based).
-  # @return Embedded representation of shape `(batch_size, sequence_length, embed_dim)`.
-  forward = function(src) {
-    # Convert indices to one-hot vectors and apply linear projection
-    # R: one_hot expects 1-based indices, so add 1 to convert from 0-based
-    src_long <- src$to(dtype = torch_long()) + 1L
-    one_hot <- nnf_one_hot(src_long, self$num_classes)
-    # Cast to src dtype and apply linear projection
-    nnf_linear(one_hot$to(dtype = src$dtype), self$weight, self$bias)
+  forward = function(y) {
+
+    idx <- y$squeeze(-1)$to(dtype = torch_long())
+
+    # one_hot is 1-based indices
+    src_long <- nnf_one_hot(idx, self$embedding$num_embeddings)
+
+    # Pass through embedding layer (0-based idx)
+    embedded <- self$embedding(idx)
+
+    # Also pass through linear layer and combine
+    linear_out <- nnf_linear(src_long$to(dtype = torch_float()),
+                             self$linear$weight,
+                             self$linear$bias)
+
+    embedded + linear_out
   }
 )
-
 
 #' Linear layer that handles inputs flagged with a skip value
 #'
@@ -735,4 +740,81 @@ induced_self_attention_block <- nn_module(
     return(NULL)
   }
   x$dtype
+}
+
+#' Create a ClassNode for hierarchical classification tree
+#'
+#' Simple S3 class for handling many-class problems via hierarchical decomposition.
+#' This is a lightweight data container, not a torch module.
+#'
+#' @param depth Integer. Current depth level in the hierarchical tree (default: `0L`).
+#' @return A `ClassNode` object (list with class attribute).
+#'
+#' @examples
+#' \dontrun{
+#' # Create a root node
+#' root <- class_node(depth = 0L)
+#' root$is_leaf <- FALSE
+#' root$classes_ <- torch_arange(1L, 100L)
+#'
+#' # Create a child leaf node
+#' child <- class_node(depth = 1L)
+#' child$is_leaf <- TRUE
+#' child$classes_ <- torch_arange(1L, 10L)
+#'
+#' # Add child to parent
+#' root$child_nodes <- list(child)
+#' }
+#'
+#' @keywords internal
+#' @export
+class_node <- function(depth = 0L) {
+  structure(
+    list(
+      depth = as.integer(depth),
+      is_leaf = FALSE,
+      classes_ = NULL,
+      child_nodes = list(),
+      class_mapping = list(),
+      group_indices = NULL,
+      R = NULL,
+      y = NULL
+    ),
+    class = "ClassNode"
+  )
+}
+
+#' Check if an object is a ClassNode
+#'
+#' @param x Object to check
+#' @return Logical. `TRUE` if `x` inherits from `"ClassNode"`.
+#' @keywords internal
+is_class_node <- function(x) {
+  inherits(x, "ClassNode")
+}
+
+#' Print method for ClassNode
+#'
+#' @param x A `ClassNode` object.
+#' @param ... Additional arguments (unused).
+#' @return Invisible `x`.
+#' @keywords internal
+#' @export
+print.ClassNode <- function(x, ...) {
+  cat("<ClassNode>\n")
+  cat(sprintf("  depth: %d\n", x$depth))
+  cat(sprintf("  is_leaf: %s\n", x$is_leaf))
+
+  if (!is.null(x$classes_)) {
+    n_classes <- if (inherits(x$classes_, "torch_tensor")) {
+      prod(x$classes_$shape)
+    } else {
+      length(x$classes_)
+    }
+    cat(sprintf("  n_classes: %d\n", n_classes))
+  }
+
+  cat(sprintf("  n_children: %d\n", length(x$child_nodes)))
+
+  invisible(x)
 }
