@@ -210,7 +210,7 @@ ICLPredictor <- torch::nn_module(
 
     if (max_classes == 0L) {
       # Supposé défini ailleurs dans le package
-      self$quantile_dist <- QuantileToDistribution(num_quantiles = out_dim)
+      self$quantile_dist <- quantile_to_distribution(num_quantiles = out_dim)
     }
   },
   forward = function(emb, y_train, return_logits = TRUE, softmax_temperature = 0.9, mgr_config = NULL) {
@@ -344,7 +344,7 @@ ICLPredictor <- torch::nn_module(
 #'     logits instead of probabilities. Used only in inference mode.
 #'   \item \code{softmax_temperature}: Float, default \code{0.9}. Temperature for the softmax
 #'     function. Used only in inference mode.
-#'   \item \code{inference_config}: An \code{InferenceConfig} object. Used only in inference
+#'   \item \code{inference_config}: An \code{inference_config} object. Used only in inference
 #'     mode.
 #' }
 #' Returns a tensor. For training mode: predictions of shape \code{(B, test_size, out_dim)}.
@@ -398,7 +398,7 @@ ICLPredictor <- torch::nn_module(
 #'   \item \code{cache}: Optional \code{TabICLCache}. If provided, equivalent to setting
 #'     \code{use_cache = TRUE} and \code{store_cache = FALSE}.
 #'   \item \code{cache_mode}: Character string, default \code{"kv"}. Caching strategy.
-#'   \item \code{inference_config}: Optional \code{InferenceConfig}.
+#'   \item \code{inference_config}: Optional \code{inference_config}.
 #' }
 #' Returns predictions of shape \code{(B, test_size, out_dim)}, or \code{NULL} if
 #' \code{store_cache = TRUE} and \code{X_test} is not provided.
@@ -422,8 +422,8 @@ ICLPredictor <- torch::nn_module(
 #' }
 #'
 #' @seealso \code{\link{ColEmbedding}}, \code{\link{RowInteraction}},
-#'   \code{\link{ICLearning}}, \code{\link{QuantileToDistribution}},
-#'   \code{\link{TabICLCache}}, \code{\link{InferenceConfig}}
+#'   \code{\link{ICLearning}}, \code{\link{quantile_to_distribution}},
+#'   \code{\link{TabICLCache}}, \code{\link{inference_config}}
 #'
 #' @export
 TabICLv2 <- torch::nn_module(

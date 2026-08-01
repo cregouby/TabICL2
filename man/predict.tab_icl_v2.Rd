@@ -21,6 +21,12 @@
 \item{new_data}{A data frame or matrix of new predictors.}
 
 \item{...}{Not used, but required for extensibility.}
+
+\item{levels}{for regressor, the number of quantiles. For classifier, the number of levels in the outcome.}
+
+\item{train_dim}{the number of rows of the training part within \code{new_data}.}
+
+\item{x}{A \code{tab_icl_v2} object.}
 }
 \value{
 \code{\link[=predict]{predict()}} returns a tibble of predictions and \code{\link[=augment]{augment()}} appends the

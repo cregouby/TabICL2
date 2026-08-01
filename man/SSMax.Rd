@@ -8,23 +8,14 @@ SSMax(num_heads)
 }
 \arguments{
 \item{num_heads}{\code{integer(1)} Number of attention heads.}
-
-\item{q}{\code{tensor} of shape \code{(bs, n_heads, seq_len, head_dim)}.
-Query tensor after projection.}
-
-\item{n}{\code{integer(1)} Source sequence length.}
 }
 \value{
 An \code{\link[torch]{nn_module}} object (class generator).
-
-Scaled query tensor, same shape as \code{q}.
 }
 \description{
 Applies scaling to queries:
 \eqn{q_{\text{scaled}} = q \cdot (s \cdot \log n)},
 where \eqn{s} is a learnable per-head parameter.
-
-Apply SSMax scaling to queries.
 }
 \seealso{
 \code{\link{create_ssmax_layer}}

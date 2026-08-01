@@ -52,34 +52,11 @@ layers (default: \code{FALSE}).}
 
 \item{recompute}{Logical. If \code{TRUE}, uses gradient checkpointing to save
 memory at the cost of extra computation (default: \code{FALSE}).}
-
-\item{embeddings}{Tensor \verb{(B, T, H+C, E)} where:
-\itemize{
-\item \code{B} = number of tables (batch)
-\item \code{T} = number of rows (samples)
-\item \code{H} = number of features
-\item \code{C} = \code{num_cls} (pre-allocated CLS slots, values are overwritten)
-\item \code{E} = embedding dimension
-}}
-
-\item{d}{Optional integer tensor \verb{(B,)}. Number of actual features per
-table in the batch, used to build the key padding mask. Training only.}
-
-\item{mgr_config}{Optional named list for \code{inference_manager$configure()}.
-Inference only.}
 }
 \value{
 An \code{nn_module} instance of class \code{RowInteraction}.
-
-Tensor \verb{(B, T, C*E)}.
 }
 \description{
-Transform feature embeddings into per-row representations.
-
-Dispatches to \code{.train_forward} or \code{.inference_forward} according to
-\code{self$training}.
-}
-\details{
 Captures interactions between features within each row using a transformer
 encoder with rotary positional encoding (RoPE). Prepends learnable CLS
 tokens to feature embeddings and uses only those tokens to aggregate

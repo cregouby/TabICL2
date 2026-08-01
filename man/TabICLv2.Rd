@@ -145,7 +145,7 @@ patterns for each table in the batch. Used only in inference mode.
 logits instead of probabilities. Used only in inference mode.
 \item \code{softmax_temperature}: Float, default \code{0.9}. Temperature for the softmax
 function. Used only in inference mode.
-\item \code{inference_config}: An \code{InferenceConfig} object. Used only in inference
+\item \code{inference_config}: An \code{inference_config} object. Used only in inference
 mode.
 }
 Returns a tensor. For training mode: predictions of shape \code{(B, test_size, out_dim)}.
@@ -199,7 +199,7 @@ Exactly one of \code{use_cache} or \code{store_cache} must be \code{TRUE}. When
 \item \code{cache}: Optional \code{TabICLCache}. If provided, equivalent to setting
 \code{use_cache = TRUE} and \code{store_cache = FALSE}.
 \item \code{cache_mode}: Character string, default \code{"kv"}. Caching strategy.
-\item \code{inference_config}: Optional \code{InferenceConfig}.
+\item \code{inference_config}: Optional \code{inference_config}.
 }
 Returns predictions of shape \code{(B, test_size, out_dim)}, or \code{NULL} if
 \code{store_cache = TRUE} and \code{X_test} is not provided.
@@ -225,6 +225,6 @@ Clear the stored cache. Called for its side effect; returns \code{NULL} invisibl
 
 \seealso{
 \code{\link{ColEmbedding}}, \code{\link{RowInteraction}},
-\code{\link{ICLearning}}, \code{\link{QuantileToDistribution}},
-\code{\link{TabICLCache}}, \code{\link{InferenceConfig}}
+\code{\link{ICLearning}}, \code{\link{quantile_to_distribution}},
+\code{\link{TabICLCache}}, \code{\link{inference_config}}
 }

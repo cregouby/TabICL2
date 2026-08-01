@@ -125,7 +125,7 @@ For large-scale inference, configure automatic offloading:
 
 ```{r inference_config, eval=FALSE}
 # Configure inference settings
-inf_config <- InferenceConfig(
+inf_config <- inference_config(
   auto_batch = TRUE,          # Automatic batching
   batch_size = 32,
   offload = OFFLOAD_AUTO,     # Automatic memory management

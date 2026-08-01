@@ -42,13 +42,13 @@ SSMax <- nn_module(
     self$scales <- nn_parameter(torch_ones(num_heads))
   },
 
-  #' @description Apply SSMax scaling to queries.
-  #'
-  #' @param q `tensor` of shape \code{(bs, n_heads, seq_len, head_dim)}.
-  #'   Query tensor after projection.
-  #' @param n `integer(1)` Source sequence length.
-  #'
-  #' @return Scaled query tensor, same shape as \code{q}.
+  # @description Apply SSMax scaling to queries.
+  #
+  # @param q `tensor` of shape \code{(bs, n_heads, seq_len, head_dim)}.
+  #   Query tensor after projection.
+  # @param n `integer(1)` Source sequence length.
+  #
+  # @return Scaled query tensor, same shape as \code{q}.
   forward = function(q, n) {
     logn <- .logn(n, q$device, q$dtype)
     scales <- self$scales$view(c(1L, -1L, 1L, 1L)) * logn
@@ -106,13 +106,13 @@ SSMaxMLP <- nn_module(
     self$num_heads <- num_heads
   },
 
-  #' @description Apply SSMax-MLP scaling to queries.
-  #'
-  #' @param q `tensor` of shape \code{(bs, n_heads, seq_len, head_dim)}.
-  #'   Query tensor after projection.
-  #' @param n `integer(1)` Source sequence length.
-  #'
-  #' @return Scaled query tensor, same shape as \code{q}.
+  # @description Apply SSMax-MLP scaling to queries.
+  #
+  # @param q `tensor` of shape \code{(bs, n_heads, seq_len, head_dim)}.
+  #   Query tensor after projection.
+  # @param n `integer(1)` Source sequence length.
+  #
+  # @return Scaled query tensor, same shape as \code{q}.
   forward = function(q, n) {
     logn <- .logn(n, q$device, q$dtype)$view(c(1L, 1L))
     scales <- self$mlp(logn)

@@ -1,2 +1,15 @@
 template:
-  bootstrap: 5
+  params:
+    bootswatch: united
+
+development:
+  mode: auto
+
+navbar:
+ structure:
+  left:  [home, examples, reference, news]
+  right: [github]
+ components:
+  articles: ~
+  examples:
+    text: Examples

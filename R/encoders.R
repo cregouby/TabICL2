@@ -195,9 +195,7 @@ Encoder <- nn_module(
 )
 
 
-#' @title SetTransformer
-#' @name SetTransformer
-#' @description Stack of induced self-attention blocks.
+#' Stack of induced self-attention blocks.
 #'
 #' A set transformer uses induced self-attention mechanism to efficiently process
 #' variable-sized sets while maintaining permutation invariance.
@@ -291,16 +289,16 @@ set_transformer <- nn_module(
     self$recompute <- recompute
   },
 
-  #' @description Process input through the stacked induced self-attention
-  #'   blocks.
-  #'
-  #' @param src Input tensor of shape \code{(..., seq_len, d_model)}.
-  #' @param train_size Positive integer or \code{NULL}. Position to split the
-  #'   input into training and test data. When provided, inducing points will
-  #'   only attend to training data in the first attention stage of induced
-  #'   self-attention blocks to prevent information leakage.
-  #'
-  #' @return Output tensor with same shape as \code{src}.
+  # @description Process input through the stacked induced self-attention
+  #   blocks.
+  #
+  # @param src Input tensor of shape \code{(..., seq_len, d_model)}.
+  # @param train_size Positive integer or \code{NULL}. Position to split the
+  #   input into training and test data. When provided, inducing points will
+  #   only attend to training data in the first attention stage of induced
+  #   self-attention blocks to prevent information leakage.
+  #
+  # @return Output tensor with same shape as \code{src}.
   forward = function(src, train_size = NULL) {
     out <- src
     for (i in seq_along(self$blocks)) {
@@ -310,50 +308,50 @@ set_transformer <- nn_module(
     out
   },
 
-  #' @description Process input through the stacked ISAB blocks with KV caching
-  #'   support.
-  #'
-  #' Each block has two attention stages:
-  #' \enumerate{
-  #'   \item Stage 1: Inducing points attend to training data, producing
-  #'     \code{hidden}.
-  #'   \item Stage 2: Input attends to \code{hidden}, producing the output.
-  #' }
-  #'
-  #' We cache the K/V projections of \code{hidden} for Stage 2, which allows
-  #' test samples to reuse the cached K/V without recomputing Stage 1.
-  #'
-  #' When \code{store_cache = TRUE}:
-  #' \enumerate{
-  #'   \item Runs Stage 1: inducing points attend to training data to produce
-  #'     \code{hidden}.
-  #'   \item Caches K/V projections of \code{hidden} for each block.
-  #'   \item Runs Stage 2: all samples attend to \code{hidden}.
-  #' }
-  #'
-  #' When \code{use_cache = TRUE}:
-  #' \enumerate{
-  #'   \item Skips Stage 1 (uses cached K/V from \code{hidden}).
-  #'   \item Runs Stage 2: test samples attend to cached K/V.
-  #' }
-  #'
-  #' @param src Input tensor of shape \code{(..., seq_len, d_model)}.
-  #' @param col_cache A \code{KVCache} object for storing/retrieving K/V
-  #'   projections of \code{hidden}.
-  #' @param train_size Positive integer or \code{NULL}. Position to split the
-  #'   input into training and test data. If storing cache, it must be provided
-  #'   to ensure the cache is populated with training data correctly. If using
-  #'   cache, it is ignored.
-  #' @param use_cache Logical, default \code{FALSE}. Whether to use cached
-  #'   values to avoid redundant computation.
-  #' @param store_cache Logical, default \code{TRUE}. Whether to store computed
-  #'   values in cache.
-  #'
-  #' @return Output tensor with same shape as \code{src}.
-  #'
-  #' @details Exactly one of \code{use_cache} or \code{store_cache} must be
-  #'   \code{TRUE}. \code{train_size} must be provided when
-  #'   \code{store_cache = TRUE}.
+  # @description Process input through the stacked ISAB blocks with KV caching
+  #   support.
+  #
+  # Each block has two attention stages:
+  # \enumerate{
+  #   \item Stage 1: Inducing points attend to training data, producing
+  #     \code{hidden}.
+  #   \item Stage 2: Input attends to \code{hidden}, producing the output.
+  # }
+  #
+  # We cache the K/V projections of \code{hidden} for Stage 2, which allows
+  # test samples to reuse the cached K/V without recomputing Stage 1.
+  #
+  # When \code{store_cache = TRUE}:
+  # \enumerate{
+  #   \item Runs Stage 1: inducing points attend to training data to produce
+  #     \code{hidden}.
+  #   \item Caches K/V projections of \code{hidden} for each block.
+  #   \item Runs Stage 2: all samples attend to \code{hidden}.
+  # }
+  #
+  # When \code{use_cache = TRUE}:
+  # \enumerate{
+  #   \item Skips Stage 1 (uses cached K/V from \code{hidden}).
+  #   \item Runs Stage 2: test samples attend to cached K/V.
+  # }
+  #
+  # @param src Input tensor of shape \code{(..., seq_len, d_model)}.
+  # @param col_cache A \code{KVCache} object for storing/retrieving K/V
+  #   projections of \code{hidden}.
+  # @param train_size Positive integer or \code{NULL}. Position to split the
+  #   input into training and test data. If storing cache, it must be provided
+  #   to ensure the cache is populated with training data correctly. If using
+  #   cache, it is ignored.
+  # @param use_cache Logical, default \code{FALSE}. Whether to use cached
+  #   values to avoid redundant computation.
+  # @param store_cache Logical, default \code{TRUE}. Whether to store computed
+  #   values in cache.
+  #
+  # @return Output tensor with same shape as \code{src}.
+  #
+  # @details Exactly one of \code{use_cache} or \code{store_cache} must be
+  #   \code{TRUE}. \code{train_size} must be provided when
+  #   \code{store_cache = TRUE}.
   forward_with_cache = function(
     src,
     col_cache,

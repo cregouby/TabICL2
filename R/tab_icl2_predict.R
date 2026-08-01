@@ -1,7 +1,10 @@
 #' Predict using `TabICL2`
 #'
 #' @param object A `tab_icl_v2` object.
+#' @param x A `tab_icl_v2` object.
 #' @param new_data A data frame or matrix of new predictors.
+#' @param levels for regressor, the number of quantiles. For classifier, the number of levels in the outcome.
+#' @param train_dim the number of rows of the training part within `new_data`.
 #' @param ... Not used, but required for extensibility.
 #' @return
 #'

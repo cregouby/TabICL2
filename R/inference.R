@@ -706,6 +706,10 @@ async_copy_manager <- R6::R6Class(
 
 #' Manages memory-efficient model inference by automatically batching inputs
 #'
+#' @description
+#' `InferenceManager` is a service class that orchestrates memory-efficient inference
+#' through automatic batching, flexible offloading (GPU/CPU/disk), and OOM recovery.
+#'
 #' @section Key Features:
 #' \describe{
 #'   \item{Automatic Batch Size Estimation}{Estimates safe batch sizes based on
@@ -720,29 +724,54 @@ async_copy_manager <- R6::R6Class(
 #'     computation with GPU-to-CPU data movement.}
 #' }
 #'
-#' @param enc_name Character. Name of encoder for memory estimation:
-#'   `"tf_col"`, `"tf_row"`, or `"tf_icl"`.
-#' @param out_dim Integer. Output dimension of the model.
-#' @param out_no_seq Logical. Whether to remove the sequence dimension from
-#'   output tensor (default: `FALSE`).
-#'
-#' @return An `InferenceManager` object.
-#'
-#' @examples
-#' \dontrun{
+#' @section Usage:
+#' ```
 #' # Create and configure manager
 #' mgr <- inference_manager$new(enc_name = "tf_col", out_dim = 128L)
-#' mgr$configure(
-#'   offload = "auto",
-#'   safety_factor = 0.8,
-#'   verbose = TRUE
-#' )
+#' mgr$configure(offload = "auto", safety_factor = 0.8, verbose = TRUE)
 #'
 #' # Run inference with automatic batching
-#' result <- mgr(
+#' result <- mgr$forward(
 #'   forward_fn = my_model$forward,
 #'   inputs = list(X = X_tensor, y_train = y_tensor)
 #' )
+#' ```
+#'
+#' @section Methods:
+#' \describe{
+#'   \item{`initialize(enc_name, out_dim, out_no_seq)`}{Create a new inference manager}
+#'   \item{`configure(...)`}{Configure inference parameters (batch size, offload mode, etc.)}
+#'   \item{`forward(forward_fn, inputs, auto_batch, output_repeat)`}{Run inference with automatic batching}
+#'   \item{`estimate_safe_batch_size(seq_len, include_inputs, in_dim, max_bs)`}{Estimate safe batch size}
+#'   \item{`get_available_gpu_memory()`}{Get available GPU memory in MB}
+#'   \item{`get_available_cpu_memory()`}{Get available CPU memory in MB}
+#' }
+#'
+#' @format An \code{R6Class} generator object with the following public methods:
+#' \describe{
+#'   \item{\code{initialize(enc_name, out_dim, out_no_seq = FALSE)}}{
+#'     Create a new inference manager.
+#'     \itemize{
+#'       \item \code{enc_name}: Character. Name of encoder for memory estimation.
+#'       \item \code{out_dim}: Integer. Output dimension of the model.
+#'       \item \code{out_no_seq}: Logical. Remove sequence dimension from output.
+#'     }
+#'   }
+#'   \item{\code{configure(...)}}{Configure inference parameters. See Details.}
+#'   \item{\code{forward(forward_fn, inputs, auto_batch = TRUE, output_repeat = 1L)}}{
+#'     Run inference with automatic batching and offloading.
+#'   }
+#' }
+#'
+#' @docType class
+#' @rdname inference_manager
+#' @aliases inference_manager
+#'
+#' @examples
+#' \dontrun{
+#' mgr <- inference_manager$new(enc_name = "tf_col", out_dim = 128L)
+#' mgr$configure(offload = "auto", verbose = TRUE)
+#' result <- mgr$forward(my_model$forward, list(X = x, y_train = y))
 #' }
 #'
 #' @export
@@ -750,6 +779,7 @@ inference_manager <- R6::R6Class(
   "InferenceManager",
 
   public = list(
+
     # Initialize the inference manager
     #
     #' @param enc_name Character. Encoder name for memory estimation.

@@ -57,34 +57,34 @@ RowInteraction <- nn_module(
     num_blocks,
     nhead,
     dim_feedforward,
-    num_cls          = 4L,
-    rope_base        = 100000,
+    num_cls = 4L,
+    rope_base = 100000,
     rope_interleaved = TRUE,
-    dropout          = 0.0,
-    activation       = "gelu",
-    norm_first       = TRUE,
-    bias_free_ln     = FALSE,
-    recompute        = FALSE
+    dropout = 0.0,
+    activation = "gelu",
+    norm_first = TRUE,
+    bias_free_ln = FALSE,
+    recompute = FALSE
   ) {
-    self$embed_dim  <- embed_dim
+    self$embed_dim <- embed_dim
     self$num_blocks <- num_blocks
-    self$num_cls    <- as.integer(num_cls)
+    self$num_cls <- as.integer(num_cls)
     self$norm_first <- norm_first
-    self$recompute  <- recompute
+    self$recompute <- recompute
 
     self$tf_row <- Encoder(
-      num_blocks       = num_blocks,
-      d_model          = embed_dim,
-      nhead            = nhead,
-      dim_feedforward  = dim_feedforward,
-      dropout          = dropout,
-      activation       = activation,
-      norm_first       = norm_first,
-      bias_free_ln     = bias_free_ln,
-      use_rope         = TRUE,
-      rope_base        = rope_base,
+      num_blocks = num_blocks,
+      d_model = embed_dim,
+      nhead = nhead,
+      dim_feedforward = dim_feedforward,
+      dropout = dropout,
+      activation = activation,
+      norm_first = norm_first,
+      bias_free_ln = bias_free_ln,
+      use_rope = TRUE,
+      rope_base = rope_base,
       rope_interleaved = rope_interleaved,
-      recompute        = recompute
+      recompute = recompute
     )
 
     self$cls_tokens <- nn_parameter(torch_empty(num_cls, embed_dim))
@@ -97,8 +97,8 @@ RowInteraction <- nn_module(
     }
 
     self$inference_mgr <- inference_manager$new(
-      enc_name   = "tf_row",
-      out_dim    = embed_dim * num_cls,
+      enc_name = "tf_row",
+      out_dim = embed_dim * num_cls,
       out_no_seq = TRUE
     )
   },
@@ -117,30 +117,34 @@ RowInteraction <- nn_module(
   # @return Tensor (B, T, C*E).
   # @keywords internal
   .aggregate_embeddings = function(embeddings, key_mask = NULL) {
-    rope     <- self$tf_row$rope
+    rope <- self$tf_row$rope
     n_blocks <- length(self$tf_row$blocks)
 
     # All blocks except the last: full self-attention over the sequence
     if (n_blocks > 1L) {
       for (i in seq_len(n_blocks - 1L)) {
         block <- self$tf_row$blocks[[i]]
-        embeddings <- block(embeddings, key_padding_mask = key_mask, rope = rope)
+        embeddings <- block(
+          embeddings,
+          key_padding_mask = key_mask,
+          rope = rope
+        )
       }
     }
 
     # Last block: q = CLS tokens only, k/v = full sequence
     last_block <- self$tf_row$blocks[[n_blocks]]
     cls_outputs <- last_block(
-      q                = embeddings[, , 1:self$num_cls, ],
-      k                = embeddings,
-      v                = embeddings,
+      q = embeddings[,, 1:self$num_cls, ],
+      k = embeddings,
+      v = embeddings,
       key_padding_mask = key_mask,
-      rope             = rope
+      rope = rope
     )
     rm(embeddings)
 
     cls_outputs <- self$out_ln(cls_outputs)
-    cls_outputs$flatten(start_dim = -2L)  # (B, T, C*E)
+    cls_outputs$flatten(start_dim = -2L) # (B, T, C*E)
   },
 
   # Training forward: place CLS tokens, build padding mask, aggregate.
@@ -151,22 +155,20 @@ RowInteraction <- nn_module(
   # @return Tensor (B, T, C*E).
   # @keywords internal
   .train_forward = function(embeddings, d = NULL) {
-    B  <- embeddings$shape[1L]
-    T  <- embeddings$shape[2L]
+    B <- embeddings$shape[1L]
+    T <- embeddings$shape[2L]
     HC <- embeddings$shape[3L]
     device <- embeddings$device
 
     cls_tokens <- self$cls_tokens$expand(c(B, T, self$num_cls, self$embed_dim))
-    embeddings[, , 1:self$num_cls, ] <- cls_tokens$to(device = device)
+    embeddings[,, 1:self$num_cls, ] <- cls_tokens$to(device = device)
 
     key_mask <- if (is.null(d)) {
       NULL
     } else {
       # Mask positions with index >= d + num_cls (0-based feature index)
-      d_eff   <- d + self$num_cls
-      indices <- torch_arange(0L, as.integer(HC) - 1L, device = device)$
-        view(c(1L, 1L, HC))$
-        expand(c(B, T, HC))
+      d_eff <- d + self$num_cls
+      indices <- torch_arange(0L, as.integer(HC) - 1L, device = device)$view(c(1L, 1L, HC ))$expand(c(B, T, HC))
       indices >= d_eff$view(c(B, 1L, 1L))
     }
 
@@ -190,35 +192,35 @@ RowInteraction <- nn_module(
       do.call(self$inference_mgr$configure, mgr_config)
     }
 
-    B      <- embeddings$shape[1L]
-    T      <- embeddings$shape[2L]
+    B <- embeddings$shape[1L]
+    T <- embeddings$shape[2L]
     device <- embeddings$device
 
     cls_tokens <- self$cls_tokens$expand(c(B, T, self$num_cls, self$embed_dim))
-    embeddings[, , 1:self$num_cls, ] <- cls_tokens$to(device = device)
+    embeddings[,, 1:self$num_cls, ] <- cls_tokens$to(device = device)
 
     self$inference_mgr$forward(
       forward_fn = function(embeddings) self$.aggregate_embeddings(embeddings),
-      inputs     = list(embeddings = embeddings)
+      inputs = list(embeddings = embeddings)
     )
   },
 
-  #' @description Transform feature embeddings into per-row representations.
-  #'
-  #' Dispatches to `.train_forward` or `.inference_forward` according to
-  #' `self$training`.
-  #'
-  #' @param embeddings Tensor `(B, T, H+C, E)` where:
-  #'   - `B` = number of tables (batch)
-  #'   - `T` = number of rows (samples)
-  #'   - `H` = number of features
-  #'   - `C` = `num_cls` (pre-allocated CLS slots, values are overwritten)
-  #'   - `E` = embedding dimension
-  #' @param d Optional integer tensor `(B,)`. Number of actual features per
-  #'   table in the batch, used to build the key padding mask. Training only.
-  #' @param mgr_config Optional named list for `inference_manager$configure()`.
-  #'   Inference only.
-  #' @return Tensor `(B, T, C*E)`.
+  # @description Transform feature embeddings into per-row representations.
+  #
+  # Dispatches to `.train_forward` or `.inference_forward` according to
+  # `self$training`.
+  #
+  # @param embeddings Tensor `(B, T, H+C, E)` where:
+  #   - `B` = number of tables (batch)
+  #   - `T` = number of rows (samples)
+  #   - `H` = number of features
+  #   - `C` = `num_cls` (pre-allocated CLS slots, values are overwritten)
+  #   - `E` = embedding dimension
+  # @param d Optional integer tensor `(B,)`. Number of actual features per
+  #   table in the batch, used to build the key padding mask. Training only.
+  # @param mgr_config Optional named list for `inference_manager$configure()`.
+  #   Inference only.
+  # @return Tensor `(B, T, C*E)`.
   forward = function(embeddings, d = NULL, mgr_config = NULL) {
     if (self$training) {
       self$.train_forward(embeddings, d)
