@@ -5,20 +5,19 @@ Authors@R:
     person("Christophe", "Regouby", , "christophe.regouby@free.fr", role = c("aut", "cre"))
 Description: A TabICL2 tabular foundation model.
 License: MIT + file LICENSE
-Encoding: UTF-8
-Roxygen: list(markdown = TRUE)
+URL: https://cregouby.github.io/TabICL2/, https://github.com/cregouby/TabICL2/
 Imports:
     cli (>= 3.6.6),
     dplyr,
     fs,
-    glue,
     generics,
+    glue,
     hardhat,
     magrittr,
     purrr,
+    R6,
     rappdirs,
     rlang (>= 1.1.0),
-    R6,
     tibble,
     torch (>= 0.17.0)
 Suggests: 
@@ -26,6 +25,8 @@ Suggests:
     recipes,
     rsample,
     testthat (>= 3.0.0)
-Config/testthat/edition: 3
 Config/roxygen2/version: 8.0.0
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
 RoxygenNote: 8.0.0
