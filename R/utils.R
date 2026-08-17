@@ -119,10 +119,12 @@ load_checkpoint_path <- function(model_version, progress = TRUE) {
 #' Map pretrained TabICL2 checkpoint file keys to nn_module keys
 #'
 #' @param file_state Named list. State dict from pretrained checkpoint.
+#' @param model the nn_module model to compare state dict names with.
+#' @param verbose shall we warn on every missing key?
 #' @return Named list with R-compatible keys.
 #' @keywords internal
 #' @noRd
-.rename_tabiclv2_state_dict <- function(file_state, model) {
+.rename_tabiclv2_state_dict <- function(file_state, model, verbose = FALSE) {
   model_state <- model$state_dict()
   result <- list()
 
@@ -199,8 +201,10 @@ load_checkpoint_path <- function(model_version, progress = TRUE) {
     }
 
     if (!found) {
-      # initialise with zeros any missing key
-      cli::cli_warn("Missing key in checkpoint: {model_key}, initializing to zeros")
+      # initialise any missing key with zeros
+      if (verbose) {
+        cli::cli_warn("Missing key in checkpoint: {model_key}, initializing to zeros")
+      }
       result[[model_key]] <- torch::torch_zeros_like(model_state[[model_key]])
     }
   }

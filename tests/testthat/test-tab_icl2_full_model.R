@@ -1,24 +1,25 @@
 test_that("TabICLv2 initializes with default parameters", {
-  model <- TabICLv2(max_classes = 10L)
+  model <- TabICLv2(max_classes = 10L, config = tab_icl2_config())
   expect_true(inherits(model, "nn_module"))
   expect_equal(model$col_embedder$feature_group_size, 3L)
   expect_tensor_shape(model$row_interactor$cls_tokens, c(4, 128))
 })
 
 test_that("TabICLv2 initializes for regression mode", {
-  model <- TabICLv2(max_classes = 0L, num_quantiles = 5L)
+  config <- tab_icl2_config(num_quantiles = 5L)
+  model <- TabICLv2(max_classes = 0L, config = config)
   expect_true(inherits(model$icl_predictor$out_mlp$`2`, "nn_linear"))
   expect_true(inherits(model$icl_predictor$y_embed_icl, "nn_linear"))
 })
 
 test_that("TabICLv2 initializes for classification mode", {
-  model <- TabICLv2(max_classes = 10L)
+  model <- TabICLv2(max_classes = 10L, config = tab_icl2_config())
   expect_true(inherits(model$icl_predictor$out_mlp$`2`, "nn_module"))
   expect_true(inherits(model$icl_predictor$y_embed_icl, "nn_module"))
 })
 
 test_that("TabICLv2 forward pass basic classification", {
-  model <- TabICLv2(max_classes = 10L)
+  model <- TabICLv2(max_classes = 10L, config = tab_icl2_config())
   model$eval()
   x <- torch_randn(2L, 24L, 3L)
   y <- torch_tensor(c(1:10, 1:10, 1:10, 1:2))$view(c(2, 16))
@@ -28,16 +29,17 @@ test_that("TabICLv2 forward pass basic classification", {
 })
 
 test_that("TabICLv2 forward pass basic regression", {
-  model <- TabICLv2(max_classes = 0L, num_quantiles = 3L)
+  config <- tab_icl2_config(num_quantiles = 5L)
+  model <- TabICLv2(max_classes = 0L, config = config)
   model$eval()
   x <- torch_randn(1L, 20L, 5L)
   y <- torch_randn(1L, 12L)
   output <- model(x, y)
-  expect_tensor_shape(output, c(1L, 8L, 3L))
+  expect_tensor_shape(output, c(1L, 8L, 5L))
 })
 
 test_that("TabICLv2 handles single batch", {
-  model <- TabICLv2(max_classes = 5L)
+  model <- TabICLv2(max_classes = 5L, config = tab_icl2_config())
   model$eval()
   x <- torch_randn(1L, 10L, 4L)
   y <- torch_tensor(c(1L, 2L, 3L, 4L, 5L, 1L))$view(c(1L, 6L))
@@ -46,7 +48,8 @@ test_that("TabICLv2 handles single batch", {
 })
 
 test_that("TabICLv2 handles single feature column", {
-  model <- TabICLv2(max_classes = 3L, col_feature_group_size = 1L)
+  config <- tab_icl2_config(col_feature_group_size = 1L)
+  model <- TabICLv2(max_classes = 3L, config = config)
   model$eval()
   x <- torch_randn(2L, 8L, 1L)
   y <- torch_randint(1, 4L, size = c(2L, 5L))
@@ -55,7 +58,7 @@ test_that("TabICLv2 handles single feature column", {
 })
 
 test_that("TabICLv2 handles all training no test", {
-  model <- TabICLv2(max_classes = 4L)
+  model <- TabICLv2(max_classes = 4L, config = tab_icl2_config())
   model$eval()
   x <- torch_randn(1L, 10L, 3L)
   y <- torch_randint(1, 5L, size = c(1L, 10L))
@@ -64,7 +67,7 @@ test_that("TabICLv2 handles all training no test", {
 })
 
 test_that("TabICLv2 output dtype matches input", {
-  model <- TabICLv2(max_classes = 5L)
+  model <- TabICLv2(max_classes = 5L, config = tab_icl2_config())
   model$eval()
   x_f32 <- torch_randn(2L, 12L, 3L, dtype = torch_float())
   y <- torch_randint(1, 6L, size = c(2L, 8L))
@@ -73,7 +76,7 @@ test_that("TabICLv2 output dtype matches input", {
 })
 
 test_that("TabICLv2 gradient flow training mode", {
-  model <- TabICLv2(max_classes = 3L)
+  model <- TabICLv2(max_classes = 3L, config = tab_icl2_config())
   model$train()
   x <- torch_randn(2L, 10L, 4L, requires_grad = TRUE)
   y <- torch_randint(1, 4L, size = c(2L, 6L))
@@ -239,7 +242,8 @@ test_that("InducedTransformerBlock col_attn delegates to tfm2", {
 })
 
 test_that("TabICLv2 feature grouping creates correct input shape", {
-  model <- TabICLv2(max_classes = 5L, col_feature_group_size = 2L)
+  config <- tab_icl2_config(col_feature_group_size = 2L)
+  model <- TabICLv2(max_classes = 5L, config = config)
   n_cols <- 6L
   x <- torch_randn(1L, 8L, n_cols)
   idxs <- torch_arange(n_cols, dtype = torch_long())
@@ -253,7 +257,7 @@ test_that("TabICLv2 feature grouping creates correct input shape", {
 })
 
 test_that("TabICLv2 standardization uses training subset only", {
-  model <- TabICLv2(max_classes = 3L)
+  model <- TabICLv2(max_classes = 3L, config = tab_icl2_config())
   x <- torch_randn(1L, 10L, 4L)
   x[, 1:6, ..] <- x[, 1:6, ..] * 10 + 5
   train_std <- x[, 1:6, ..]$std(dim = 2, unbiased = FALSE, keepdim = TRUE)
@@ -277,11 +281,8 @@ test_that("TabICLv2 standardization uses training subset only", {
 test_that("TabICLv2 output MLP produces correct final dimension", {
   embed_dim <- 16L
   row_n_cls <- 2L
-  model <- TabICLv2(
-    max_classes = 6L,
-    embed_dim = embed_dim,
-    row_n_cls = row_n_cls
-  )
+  config <- tab_icl2_config(embed_dim = embed_dim, row_n_cls = row_n_cls)
+  model <- TabICLv2(max_classes = 6L, config = config)
   icl_dim <- embed_dim * row_n_cls
   expect_tensor_shape(
     model$parameters$icl_predictor.icl_blocks.1.mlp.0.weight,
@@ -294,7 +295,7 @@ test_that("TabICLv2 output MLP produces correct final dimension", {
 })
 
 test_that("TabICLv2 model eval mode disables gradients", {
-  model <- TabICLv2(max_classes = 3L)
+  model <- TabICLv2(max_classes = 3L, config = tab_icl2_config())
   model$eval()
   x <- torch_randn(1L, 8L, 4L)
   y <- torch_randint(1, 4L, size = c(1L, 5L))
@@ -306,7 +307,8 @@ test_that("TabICLv2 model eval mode disables gradients", {
 
 test_that("TabICLv2 handles different embed_dim values", {
   purrr::walk(c(64L, 128L, 256L), function(dim) {
-    model <- TabICLv2(max_classes = 5L, embed_dim = dim)
+    config <- tab_icl2_config(embed_dim = dim)
+    model <- TabICLv2(max_classes = 5L, config = config)
     expect_tensor_shape(
       model$parameters$row_interactor.tf_row.blocks.0.attn.in_proj_weight,
       c(3L * dim, dim) # in_proj_weight shall be [3*embed_dim, embed_dim]
@@ -321,25 +323,27 @@ test_that("TabICLv2 handles different embed_dim values", {
 })
 
 test_that("TabICLv2 handles different block counts", {
-  model <- TabICLv2(
-    max_classes = 4L,
+  config <- tab_icl2_config(
     col_n_block = 1L,
     row_n_block = 2L,
     icl_n_block = 4L
   )
+  model <- TabICLv2(max_classes = 4L, config = config)
+
   expect_length(model$children$col_embedder$tf_col$blocks, 1L)
   expect_length(model$children$row_interactor$tf_row$blocks, 2L)
   expect_length(model$children$icl_predictor$icl_blocks, 4L)
 })
 
 test_that("TabICLv2 handles different nhead values", {
-  model <- TabICLv2(
-    max_classes = 3L,
+  config <- tab_icl2_config(
     col_n_head = 4L,
     row_n_head = 2L,
     icl_n_head = 8L,
     embed_dim = 32L
   )
+  model <- TabICLv2(max_classes = 3L, config = config)
+
   expect_equal(
     model$children$col_embedder$tf_col$blocks[[
       1
@@ -351,7 +355,7 @@ test_that("TabICLv2 handles different nhead values", {
 })
 
 test_that("TabICLv2 output is finite for random input", {
-  model <- TabICLv2(max_classes = 10L)
+  model <- TabICLv2(max_classes = 10L, config = tab_icl2_config())
   model$eval()
   x <- torch_randn(3L, 30L, 5L)
   y <- torch_randint(1, 11L, size = c(3L, 20L))
@@ -360,7 +364,7 @@ test_that("TabICLv2 output is finite for random input", {
 })
 
 test_that("TabICLv2 output varies with input", {
-  model <- TabICLv2(max_classes = 5L)
+  model <- TabICLv2(max_classes = 5L, config = tab_icl2_config())
   model$eval()
   x1 <- torch_randn(1L, 12L, 4L)
   x2 <- torch_randn(1L, 12L, 4L)
@@ -373,7 +377,7 @@ test_that("TabICLv2 output varies with input", {
 test_that("TabICLv2 reproducibility with fixed seed", {
   torch::with_torch_manual_seed(
     {
-      model1 <- TabICLv2(max_classes = 3L)
+      model1 <- TabICLv2(max_classes = 3L, config = tab_icl2_config())
       x1 <- torch_randn(1L, 10L, 3L)
       y1 <- torch_randint(1, 4L, size = c(1L, 6L))
       out1 <- model1(x1, y1)
@@ -382,7 +386,7 @@ test_that("TabICLv2 reproducibility with fixed seed", {
   )
   torch::with_torch_manual_seed(
     {
-      model2 <- TabICLv2(max_classes = 3L)
+      model2 <- TabICLv2(max_classes = 3L, config = tab_icl2_config())
       x2 <- torch_randn(1L, 10L, 3L)
       y2 <- torch_randint(1, 4L, size = c(1L, 6L))
       out2 <- model2(x2, y2)
@@ -393,37 +397,27 @@ test_that("TabICLv2 reproducibility with fixed seed", {
 })
 
 test_that("TabICLv2 state dict contains expected keys", {
-  model <- TabICLv2(max_classes = 4L)
+  model <- TabICLv2(max_classes = 4L, config = tab_icl2_config())
   state <- model$state_dict()
-  # expected_keys <- c(
-  #   "x_embed.weight", "x_embed.bias",
-  #   "col_embedder.y_encoder.weight",
-  #   "icl_predictor.y_embed_icl.embedding.weight",
-  #   "row_interactor.cls_tokens",
-  #   "row_interactor.row_blocks.0.ln_attn.weight", "row_interactor.row_blocks.0.ln_attn.bias",
-  #   "icl_predictor.out_ln.weight", "icl_predictor.out_ln.bias"
-  # )
   expected_keys <- c(
-    "col_embedder.in_linear.weight",
-    "col_embedder.in_linear.bias",
-    "col_embedder.y_encoder.weight",
+    "col_embedder.in_linear.weight", "col_embedder.in_linear.bias",
+    "col_embedder.y_encoder.linear.weight",
     "icl_predictor.y_embed_icl.embedding.weight",
     "row_interactor.cls_tokens",
-    "row_interactor.tf_row.blocks.0.norm1.weight",
-    "row_interactor.tf_row.blocks.0.norm1.bias",
-    "icl_predictor.out_ln.weight",
-    "icl_predictor.out_ln.bias"
+    "row_interactor.tf_row.blocks.0.attn.in_proj_weight", "row_interactor.tf_row.blocks.0.attn.in_proj_bias",
+    "icl_predictor.out_ln.weight", "icl_predictor.out_ln.bias"
   )
+
   purrr::walk(expected_keys, function(key) {
     expect_true(key %in% names(state))
   })
 })
 
 test_that("TabICLv2 load_state_dict restores weights", {
-  model1 <- TabICLv2(max_classes = 3L)
+  model1 <- TabICLv2(max_classes = 3L, config = tab_icl2_config())
   model1$eval()
   state <- model1$state_dict()
-  model2 <- TabICLv2(max_classes = 3L)
+  model2 <- TabICLv2(max_classes = 3L, config = tab_icl2_config())
   model2$load_state_dict(state)
   x <- torch_randn(1L, 8L, 4L)
   y <- torch_randint(1, 4L, size = c(1L, 5L))
