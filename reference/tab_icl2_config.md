@@ -14,9 +14,9 @@ tab_icl2_config(
   row_n_head = 8L,
   icl_n_head = 8L,
   feature_group_size = 3L,
-  col_n_cls = 4L,
-  row_n_cls = 128L,
-  num_quantiles = 30L,
+  col_n_cls = 128L,
+  row_n_cls = 4L,
+  num_quantiles = 999L,
   ...
 )
 ```

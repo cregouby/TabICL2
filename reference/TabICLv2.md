@@ -7,24 +7,15 @@ tabular data. This class is the underlying raw torch module.
 
 ``` r
 TabICLv2(
+  config,
   max_classes = 10L,
-  num_quantiles = 999L,
-  embed_dim = 128L,
-  col_n_block = 3L,
-  col_n_head = 8L,
-  col_n_cls = 128L,
   col_affine = FALSE,
   col_feature_group = "same",
   col_feature_group_size = 3L,
   col_target_aware = TRUE,
   col_ssmax = "qassmax-mlp-elementwise",
-  row_n_block = 3L,
-  row_n_head = 8L,
-  row_n_cls = 4L,
   row_rope_base = 1e+05,
   row_rope_interleaved = FALSE,
-  icl_n_block = 12L,
-  icl_n_head = 8L,
   icl_ssmax = "qassmax-mlp-elementwise",
   ff_factor = 2L,
   dropout = 0,
@@ -37,29 +28,36 @@ TabICLv2(
 
 ## Arguments
 
+- config:
+
+  A `tab_icl2_config` object providing
+
+  - `embed_dim `Integer, default `128L`. Model dimension.
+
+  - `num_quantiles` Integer, default `999L`. Number of quantiles for
+    regression.
+
+  - `col_n_block` Integer, default `3L`.
+
+  - `col_n_head` Integer, default `8L`.
+
+  - `col_n_cls` Integer, default `128L`.
+
+  - `col_feature_group_size` Integer, default `3L`.
+
+  - `row_n_block` Integer, default `3L`.
+
+  - `row_n_head` Integer, default `8L`.
+
+  - `row_n_cls` Integer, default `4L`.
+
+  - `icl_n_block` Integer, default `12L`.
+
+  - `icl_n_head` Integer, default `8L`.
+
 - max_classes:
 
   Integer, default `10L`. 0 for regression.
-
-- num_quantiles:
-
-  Integer, default `999L`. Number of quantiles for regression.
-
-- embed_dim:
-
-  Integer, default `128L`. Model dimension.
-
-- col_n_block:
-
-  Integer, default `3L`.
-
-- col_n_head:
-
-  Integer, default `8L`.
-
-- col_n_cls:
-
-  Integer, default `128L`.
 
 - col_affine:
 
@@ -69,10 +67,6 @@ TabICLv2(
 
   Character, default `"same"`.
 
-- col_feature_group_size:
-
-  Integer, default `3L`.
-
 - col_target_aware:
 
   Logical, default `TRUE`.
@@ -81,18 +75,6 @@ TabICLv2(
 
   Character, default `"qassmax-mlp-elementwise"`.
 
-- row_n_block:
-
-  Integer, default `3L`.
-
-- row_n_head:
-
-  Integer, default `8L`.
-
-- row_n_cls:
-
-  Integer, default `4L`.
-
 - row_rope_base:
 
   Float, default `100000`.
@@ -100,14 +82,6 @@ TabICLv2(
 - row_rope_interleaved:
 
   Logical, default `FALSE`.
-
-- icl_n_block:
-
-  Integer, default `12L`.
-
-- icl_n_head:
-
-  Integer, default `8L`.
 
 - icl_ssmax:
 

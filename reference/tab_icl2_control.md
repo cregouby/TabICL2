@@ -123,7 +123,7 @@ tab_icl2_control(col_config = list(disk_offload_dir = tempdir()))
 #> 
 #> COL stage non-default arguments:
 #> • `disk_offload_dir`:
-#>   "/var/folders/df/djsxfhc17x95674wsm_g8s980000gn/T//RtmpM5QSCl"
+#>   "/var/folders/df/djsxfhc17x95674wsm_g8s980000gn/T//RtmpaVcmdQ"
 tab_icl2_control(ignore_pretraining_limits = TRUE)
 #> inference control for `tab_icl2()`
 #> 

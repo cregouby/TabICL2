@@ -11,6 +11,14 @@ The caching strategy focuses on:
 2.  ICLearning: Cache K/V from training data at each layer of the ICL
     transformer
 
+## See also
+
+Useful links:
+
+- <https://cregouby.github.io/TabICL2/>
+
+- <https://github.com/cregouby/TabICL2/>
+
 ## Author
 
 **Maintainer**: Christophe Regouby <christophe.regouby@free.fr>
