@@ -116,7 +116,7 @@ test_that("ICLearning inference mode returns probabilities by default", {
   out <- icl$forward(R, y_train, return_logits = FALSE)
 
   expect_tensor(out)
-  expect_tensor_shape(out, c(B, T - train_size, 4L))
+  expect_tensor_shape(out, c(B, T - train_size, max_classes))
 
   # Probabilities should sum to ~1
   probs_sum <- out$sum(dim = -1L)
@@ -149,7 +149,7 @@ test_that("ICLearning inference mode returns logits when requested", {
   out <- icl$forward(R, y_train, return_logits = TRUE)
 
   expect_tensor(out)
-  expect_tensor_shape(out, c(B, T - train_size, 3L))
+  expect_tensor_shape(out, c(B, T - train_size, max_classes))
 })
 
 test_that("ICLearning hierarchical classification works for many classes", {

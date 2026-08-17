@@ -116,310 +116,92 @@ load_checkpoint_path <- function(model_version, progress = TRUE) {
   return(load_state_dict(path))
 }
 
-#' Map pretrained TabICL2 checkpoint keys to R implementation keys
+#' Map pretrained TabICL2 checkpoint file keys to nn_module keys
 #'
 #' @param file_state Named list. State dict from pretrained checkpoint.
 #' @return Named list with R-compatible keys.
 #' @keywords internal
-.rename_tabiclv2_state_dict <- function(file_state) {
+#' @noRd
+.rename_tabiclv2_state_dict <- function(file_state, model) {
+  model_state <- model$state_dict()
   result <- list()
 
+  # Helper: extract"core name" wo module prefix
+  get_core <- function(name) {
+    # Supprimer les préfixes de modules connus
+    name <- sub("^row_interactor\\.tf_row\\.blocks\\.", "row_blocks.", name)
+    name <- sub("^row_interactor\\.out_ln\\.", "row_ln.", name)
+    name <- sub("^row_interactor\\.", "", name)
+
+    name <- sub("^col_embedder\\.tf_col\\.blocks\\.", "col_blocks.", name)
+    name <- sub("^col_embedder\\.", "", name)
+
+    name <- sub("^icl_predictor\\.tf_icl\\.blocks\\.", "icl_blocks.", name)
+    name <- sub("^icl_predictor\\.ln\\.", "icl_predictor.out_ln.", name)
+    name <- sub("^icl_predictor\\.y_encoder\\.", "icl_predictor.y_embed_icl.", name)
+    name <- sub("^icl_predictor\\.decoder\\.", "icl_predictor.out_mlp.", name)
+    name <- sub("^icl_predictor\\.", "", name)
+
+    name
+  }
+
+  # Helper: normalise parameter names
+  normalize_name <- function(name) {
+    # linear1/linear2 → mlp.0/mlp.2
+    name <- sub("linear1\\.", "mlp.0.", name)
+    name <- sub("linear2\\.", "mlp.2.", name)
+
+    # norm1/norm2 → ln_attn/ln_mlp
+    name <- sub("norm1\\.", "ln_attn.", name)
+    name <- sub("norm2\\.", "ln_mlp.", name)
+
+    # ind_vectors → inducing_vectors
+    name <- sub("ind_vectors", "inducing_vectors", name)
+
+    # multihead_attn1/2 → tfm1/2
+    name <- sub("multihead_attn1\\.", "tfm1.", name)
+    name <- sub("multihead_attn2\\.", "tfm2.", name)
+
+    # attn.ssmax_layer → ssmax_layer
+    name <- sub("attn\\.ssmax_layer\\.", "ssmax_layer.", name)
+
+    name
+  }
+
+  # Build an index out of checkpoint file
+  py_index <- list()
   for (i in seq_along(file_state)) {
-    old_key <- names(file_state)[i]
-    value <- file_state[[i]]
-
-    # Skip rope.freqs (not used in R implementation)
-    if (grepl("rope\\.freqs$", old_key)) next
-
-
-    # ROW INTERACTOR
-
-    if (old_key == "row_interactor.cls_tokens") {
-      result[["row_cls_tokens"]] <- value
-      next
-    }
-
-    if (grepl("^row_interactor\\.out_ln\\.", old_key)) {
-      result[[sub("^row_interactor\\.out_ln\\.", "row_ln.", old_key)]] <- value
-      next
-    }
-
-    if (grepl("^row_interactor\\.tf_row\\.blocks\\.(\\d+)\\.", old_key)) {
-      match <- regmatches(old_key, regexec("^row_interactor\\.tf_row\\.blocks\\.(\\d+)\\.(.+)$", old_key))[[1]]
-      if (length(match) == 3) {
-        block_num <- match[2]
-        rest <- match[3]
-        base <- paste0("row_blocks.", block_num, ".")
-
-        # linear1/linear2 → mlp (feedforward layers)
-        if (rest %in% c("linear1.weight", "linear1.bias")) {
-          suffix <- sub("linear1\\.", "", rest)
-          result[[paste0(base, "mlp.0.", suffix)]] <- value
-          next
-        }
-        if (rest %in% c("linear2.weight", "linear2.bias")) {
-          suffix <- sub("linear2\\.", "", rest)
-          result[[paste0(base, "mlp.2.", suffix)]] <- value
-          next
-        }
-
-        # attn.in_proj → in_proj and mha.in_proj (duplicate for R)
-        if (rest == "attn.in_proj_weight") {
-          result[[paste0(base, "in_proj_weight")]] <- value
-          result[[paste0(base, "mha.in_proj_weight")]] <- value
-          next
-        }
-        if (rest == "attn.in_proj_bias") {
-          result[[paste0(base, "in_proj_bias")]] <- value
-          result[[paste0(base, "mha.in_proj_bias")]] <- value
-          next
-        }
-
-        # attn.out_proj → out_proj and mha.out_proj (duplicate for R)
-        if (rest == "attn.out_proj.weight") {
-          result[[paste0(base, "out_proj.weight")]] <- value
-          result[[paste0(base, "mha.out_proj.weight")]] <- value
-          next
-        }
-        if (rest == "attn.out_proj.bias") {
-          result[[paste0(base, "out_proj.bias")]] <- value
-          result[[paste0(base, "mha.out_proj.bias")]] <- value
-          next
-        }
-
-        # norm1 → ln_attn (weight only, bias will be added later if missing)
-        if (rest == "norm1.weight") {
-          result[[paste0(base, "ln_attn.weight")]] <- value
-          next
-        }
-
-        # norm2 → ln_mlp (weight only, bias will be added later if missing)
-        if (rest == "norm2.weight") {
-          result[[paste0(base, "ln_mlp.weight")]] <- value
-          next
-        }
-
-        # Skip other attn.* keys (already handled)
-        if (grepl("^attn\\.", rest)) next
-
-        # Default: keep as is
-        result[[paste0(base, rest)]] <- value
-        next
-      }
-    }
-
-
-    # COL EMBEDDER
-
-        # col_embedder.in_linear and y_encoder: keep as is
-    if (grepl("^col_embedder\\.(in_linear|y_encoder)\\.", old_key)) {
-      result[[old_key]] <- value
-      next
-    }
-
-    if (grepl("^col_embedder\\.tf_col\\.blocks\\.(\\d+)\\.", old_key)) {
-      match <- regmatches(old_key, regexec("^col_embedder\\.tf_col\\.blocks\\.(\\d+)\\.(.+)$", old_key))[[1]]
-      if (length(match) == 3) {
-        block_num <- match[2]
-        rest <- match[3]
-        base <- paste0("col_blocks.", block_num, ".")
-
-        # ind_vectors → inducing_vectors
-        if (rest == "ind_vectors") {
-          result[[paste0(base, "inducing_vectors")]] <- value
-          next
-        }
-
-        # multihead_attn1/2 → tfm1/2
-        if (grepl("^multihead_attn([12])\\.", rest)) {
-          tfm_num <- sub("^multihead_attn([12])\\..*", "\\1", rest)
-          rest_tfm <- sub("^multihead_attn[12]\\.", "", rest)
-          tfm_base <- paste0(base, "tfm", tfm_num, ".")
-
-          # linear1/linear2 → mlp
-          if (rest_tfm %in% c("linear1.weight", "linear1.bias")) {
-            suffix <- sub("linear1\\.", "", rest_tfm)
-            result[[paste0(tfm_base, "mlp.0.", suffix)]] <- value
-            next
-          }
-          if (rest_tfm %in% c("linear2.weight", "linear2.bias")) {
-            suffix <- sub("linear2\\.", "", rest_tfm)
-            result[[paste0(tfm_base, "mlp.2.", suffix)]] <- value
-            next
-          }
-
-          # attn.in_proj → duplicate
-          if (rest_tfm == "attn.in_proj_weight") {
-            result[[paste0(tfm_base, "in_proj_weight")]] <- value
-            result[[paste0(tfm_base, "mha.in_proj_weight")]] <- value
-            next
-          }
-          if (rest_tfm == "attn.in_proj_bias") {
-            result[[paste0(tfm_base, "in_proj_bias")]] <- value
-            result[[paste0(tfm_base, "mha.in_proj_bias")]] <- value
-            next
-          }
-
-          # attn.out_proj → duplicate
-          if (rest_tfm == "attn.out_proj.weight") {
-            result[[paste0(tfm_base, "out_proj.weight")]] <- value
-            result[[paste0(tfm_base, "mha.out_proj.weight")]] <- value
-            next
-          }
-          if (rest_tfm == "attn.out_proj.bias") {
-            result[[paste0(tfm_base, "out_proj.bias")]] <- value
-            result[[paste0(tfm_base, "mha.out_proj.bias")]] <- value
-            next
-          }
-
-          # norm1/2 → ln_attn/ln_mlp
-          if (rest_tfm == "norm1.weight") {
-            result[[paste0(tfm_base, "ln_attn.weight")]] <- value
-            next
-          }
-          if (rest_tfm == "norm2.weight") {
-            result[[paste0(tfm_base, "ln_mlp.weight")]] <- value
-            next
-          }
-
-          # attn.ssmax_layer → ssmax_layer (remove attn.)
-          if (grepl("^attn\\.ssmax_layer\\.", rest_tfm)) {
-            result[[paste0(tfm_base, sub("^attn\\.", "", rest_tfm))]] <- value
-            next
-          }
-
-          # Skip other attn.* keys
-          if (grepl("^attn\\.", rest_tfm)) next
-
-          # Default: keep as is
-          result[[paste0(tfm_base, rest_tfm)]] <- value
-          next
-        }
-
-        result[[paste0(base, rest)]] <- value
-        next
-      }
-    }
-
-
-    # ICL PREDICTOR
-
-    # icl_predictor.ln → icl_predictor.out_ln
-    if (grepl("^icl_predictor\\.ln\\.", old_key)) {
-      result[[sub("^icl_predictor\\.ln\\.", "icl_predictor.out_ln.", old_key)]] <- value
-      next
-    }
-
-    # icl_predictor.y_encoder → icl_predictor.y_embed_icl (assuming embedding structure)
-    if (grepl("^icl_predictor\\.y_encoder\\.", old_key)) {
-      rest <- sub("^icl_predictor\\.y_encoder\\.", "", old_key)
-      result[[paste0("icl_predictor.y_embed_icl.", rest)]] <- value
-      next
-    }
-
-    # icl_predictor.decoder → icl_predictor.out_mlp
-    if (grepl("^icl_predictor\\.decoder\\.", old_key)) {
-      rest <- sub("^icl_predictor\\.decoder\\.", "", old_key)
-      result[[paste0("icl_predictor.out_mlp.", rest)]] <- value
-      next
-    }
-
-    if (grepl("^icl_predictor\\.tf_icl\\.blocks\\.(\\d+)\\.", old_key)) {
-      match <- regmatches(old_key, regexec("^icl_predictor\\.tf_icl\\.blocks\\.(\\d+)\\.(.+)$", old_key))[[1]]
-      if (length(match) == 3) {
-        block_num <- match[2]
-        rest <- match[3]
-        base <- paste0("icl_blocks.", block_num, ".")
-
-        # linear1/linear2 → mlp
-        if (rest %in% c("linear1.weight", "linear1.bias")) {
-          suffix <- sub("linear1\\.", "", rest)
-          result[[paste0(base, "mlp.0.", suffix)]] <- value
-          next
-        }
-        if (rest %in% c("linear2.weight", "linear2.bias")) {
-          suffix <- sub("linear2\\.", "", rest)
-          result[[paste0(base, "mlp.2.", suffix)]] <- value
-          next
-        }
-
-        # attn.in_proj → duplicate
-        if (rest == "attn.in_proj_weight") {
-          result[[paste0(base, "in_proj_weight")]] <- value
-          result[[paste0(base, "mha.in_proj_weight")]] <- value
-          next
-        }
-        if (rest == "attn.in_proj_bias") {
-          result[[paste0(base, "in_proj_bias")]] <- value
-          result[[paste0(base, "mha.in_proj_bias")]] <- value
-          next
-        }
-
-        # attn.out_proj → duplicate
-        if (rest == "attn.out_proj.weight") {
-          result[[paste0(base, "out_proj.weight")]] <- value
-          result[[paste0(base, "mha.out_proj.weight")]] <- value
-          next
-        }
-        if (rest == "attn.out_proj.bias") {
-          result[[paste0(base, "out_proj.bias")]] <- value
-          result[[paste0(base, "mha.out_proj.bias")]] <- value
-          next
-        }
-
-        # norm1/2 → ln_attn/ln_mlp
-        if (rest == "norm1.weight") {
-          result[[paste0(base, "ln_attn.weight")]] <- value
-          next
-        }
-        if (rest == "norm2.weight") {
-          result[[paste0(base, "ln_mlp.weight")]] <- value
-          next
-        }
-
-        # attn.ssmax_layer → ssmax_layer
-        if (grepl("^attn\\.ssmax_layer\\.", rest)) {
-          result[[paste0(base, sub("^attn\\.", "", rest))]] <- value
-          next
-        }
-
-        # Skip other attn.* keys
-        if (grepl("^attn\\.", rest)) next
-
-        # Default: keep as is
-        result[[paste0(base, rest)]] <- value
-        next
-      }
-    }
-
-    # Default: keep as is
-    result[[old_key]] <- value
+    key <- names(file_state)[i]
+    core <- get_core(key)
+    normalized <- normalize_name(core)
+    py_index[[normalized]] <- file_state[[i]]
   }
 
-  # Add missing biases for layer norms (initialized to zeros)
-  # This is needed because Python checkpoint may not have them but R model expects them
-  add_missing_bias <- function(state, pattern_prefix, embed_dim) {
-    ln_attn_key <- paste0(pattern_prefix, "ln_attn.weight")
-    ln_mlp_key <- paste0(pattern_prefix, "ln_mlp.weight")
-    ln_attn_bias_key <- paste0(pattern_prefix, "ln_attn.bias")
-    ln_mlp_bias_key <- paste0(pattern_prefix, "ln_mlp.bias")
+  # for each key in the nn_module(), look for a mapping
+  for (model_key in names(model_state)) {
+    # try different variations
+    candidates <- c(
+      model_key,
+      sub("\\.mha\\.", ".", model_key),  # without .mha.
+      sub("^row_blocks\\.", "row_interactor.tf_row.blocks.", model_key),
+      sub("^col_blocks\\.", "col_embedder.tf_col.blocks.", model_key),
+      sub("^icl_blocks\\.", "icl_predictor.tf_icl.blocks.", model_key)
+    )
 
-    if (ln_attn_key %in% names(state) && !(ln_attn_bias_key %in% names(state))) {
-      state[[ln_attn_bias_key]] <- torch::torch_zeros(embed_dim)
+    found <- FALSE
+    for (candidate in candidates) {
+      normalized <- normalize_name(candidate)
+      if (normalized %in% names(py_index)) {
+        result[[model_key]] <- py_index[[normalized]]
+        found <- TRUE
+        break
+      }
     }
-    if (ln_mlp_key %in% names(state) && !(ln_mlp_bias_key %in% names(state))) {
-      state[[ln_mlp_bias_key]] <- torch::torch_zeros(embed_dim)
-    }
 
-    state
-  }
-
-  # Infer embed_dim from first ln_attn.weight
-  for (key in names(result)) {
-    if (grepl("ln_attn\\.weight$", key)) {
-      embed_dim <- result[[key]]$shape[1]
-      prefix <- sub("ln_attn\\.weight$", "", key)
-      result <- add_missing_bias(result, prefix, embed_dim)
+    if (!found) {
+      # initialise with zeros any missing key
+      cli::cli_warn("Missing key in checkpoint: {model_key}, initializing to zeros")
+      result[[model_key]] <- torch::torch_zeros_like(model_state[[model_key]])
     }
   }
 

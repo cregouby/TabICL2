@@ -312,37 +312,17 @@ tab_icl2_bridge <- function(processed, options, model_version = NULL, ...) {
 
 # Implementation
 
-tab_icl2_impl <- function(x, y, opts, model_version = NULL) {
+tab_icl2_impl <- function(x, y, config, model_version = NULL) {
 
   # TODO need to turn into a proper torch_dataset
   batch <- resolve_data(x, y)
   is_classification <- !is.null(batch$output_lvls)
 
-  arch <- list(
-    embed_dim          = opts$embed_dim,
-    col_n_block        = opts$col_n_block,
-    row_n_block        = opts$row_n_block,
-    icl_n_block        = opts$icl_n_block,
-    col_n_head         = opts$col_n_head,
-    row_n_head         = opts$row_n_head,
-    icl_n_head         = opts$icl_n_head,
-    feature_group_size = opts$feature_group_size,
-    col_n_cls          = opts$col_n_cls,
-    row_n_cls          = opts$row_n_cls
-  )
-
-
   if (is_classification) {
-    mod_obj <- do.call(
-      NanoTabICLv2,
-      c(arch, list(max_classes = sum(batch$output_dim), out_dim = sum(batch$output_dim)))
-    )
+    mod_obj <- TabICLv2(config = config, max_classes = sum(batch$output_dim))
     class(mod_obj) <- c(class(mod_obj), "tab_icl_v2.classifier")
   } else {
-    mod_obj <- do.call(
-      NanoTabICLv2,
-      c(arch, list(max_classes = 0L, out_dim = opts$num_quantiles))
-    )
+    mod_obj <- TabICLv2(config = config, max_classes = 0L)
     class(mod_obj) <- c(class(mod_obj), "tab_icl_v2.regressor")
   }
 
@@ -361,36 +341,10 @@ tab_icl2_impl <- function(x, y, opts, model_version = NULL) {
           i = "Supply a numeric outcome or switch to a classifier version.")
       )
     }
-    state_dict <-  load_checkpoint_path(model_version)
+    file_dict <-  load_checkpoint_path(model_version)
 
-    # Load with flexible matching
-    model_state <- mod_obj$state_dict()
-    ignored  <- setdiff(names(state_dict), names(model_state))
-    state_dict <- state_dict[names(state_dict) %in% names(model_state)]
-    shape_mismatch <- character(0L)
-    for (n in names(state_dict)) {
-      if (!all(state_dict[[n]]$size() == model_state[[n]]$size())) {
-        state_dict[[n]] <- model_state[[n]]
-        shape_mismatch <- c(shape_mismatch, n)
-      }
-    }
-    missing <- setdiff(names(model_state), names(state_dict))
-    if (length(missing) > 0) {
-      for (n in missing) {
-        state_dict[[n]] <- model_state[[n]]
-      }
-    }
-    if (length(ignored) > 0 || length(missing) > 0 || length(shape_mismatch) > 0) {
-      cli_warn(c(
-        "Checkpoint partially loaded from {.val {model_version}}.",
-        if (length(ignored) > 0)
-          i = "{length(ignored)} checkpoint key(s) not found in model (ignored).",
-        if (length(shape_mismatch) > 0)
-          i = "{length(shape_mismatch)} key(s) had shape mismatch (using model init).",
-        if (length(missing) > 0)
-          i = "{length(missing)} model key(s) missing from checkpoint (using model init)."
-      ))
-    }
+    # rename checkpoint keys
+    state_dict <- .rename_tabiclv2_state_dict(file_dict, mod_obj)
 
     mod_obj$load_state_dict(state_dict)
   }

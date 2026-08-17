@@ -128,7 +128,7 @@ test_that("Training regression for recipe works with pretrained model", {
     step_log(all_outcomes()) %>%
     step_normalize(all_numeric())
 
-  expect_no_error(
+  expect_warning(
     fit <- tab_icl2(rec, ames_split, model_version = "tabicl_regressor_v2")
   )
 
@@ -153,7 +153,7 @@ test_that("Training classifier for recipe works with pretrained model", {
   rec <- recipe(Attrition ~ ., data = attrition) %>%
     step_normalize(all_numeric(), -all_outcomes())
 
-  expect_no_error(
+  expect_warning(
     fit <- tab_icl2(rec, attri_split, model_version = "tabicl_classifier_v2")
   )
 

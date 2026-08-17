@@ -5,24 +5,15 @@
 \title{TabICL: A Tabular In-Context Learning Foundation Model}
 \usage{
 TabICLv2(
+  config,
   max_classes = 10L,
-  num_quantiles = 999L,
-  embed_dim = 128L,
-  col_n_block = 3L,
-  col_n_head = 8L,
-  col_n_cls = 128L,
   col_affine = FALSE,
   col_feature_group = "same",
   col_feature_group_size = 3L,
   col_target_aware = TRUE,
   col_ssmax = "qassmax-mlp-elementwise",
-  row_n_block = 3L,
-  row_n_head = 8L,
-  row_n_cls = 4L,
   row_rope_base = 1e+05,
   row_rope_interleaved = FALSE,
-  icl_n_block = 12L,
-  icl_n_head = 8L,
   icl_ssmax = "qassmax-mlp-elementwise",
   ff_factor = 2L,
   dropout = 0,
@@ -33,41 +24,34 @@ TabICLv2(
 )
 }
 \arguments{
+\item{config}{A \code{tab_icl2_config} object providing
+\itemize{
+\item \code{embed_dim }Integer, default \code{128L}. Model dimension.
+\item \code{num_quantiles} Integer, default \code{999L}. Number of quantiles for regression.
+\item \code{col_n_block} Integer, default \code{3L}.
+\item \code{col_n_head} Integer, default \code{8L}.
+\item \code{col_n_cls} Integer, default \code{128L}.
+\item \code{col_feature_group_size} Integer, default \code{3L}.
+\item \code{row_n_block} Integer, default \code{3L}.
+\item \code{row_n_head} Integer, default \code{8L}.
+\item \code{row_n_cls} Integer, default \code{4L}.
+\item \code{icl_n_block} Integer, default \code{12L}.
+\item \code{icl_n_head} Integer, default \code{8L}.
+}}
+
 \item{max_classes}{Integer, default \code{10L}. 0 for regression.}
-
-\item{num_quantiles}{Integer, default \code{999L}. Number of quantiles for regression.}
-
-\item{embed_dim}{Integer, default \code{128L}. Model dimension.}
-
-\item{col_n_block}{Integer, default \code{3L}.}
-
-\item{col_n_head}{Integer, default \code{8L}.}
-
-\item{col_n_cls}{Integer, default \code{128L}.}
 
 \item{col_affine}{Logical, default \code{FALSE}.}
 
 \item{col_feature_group}{Character, default \code{"same"}.}
 
-\item{col_feature_group_size}{Integer, default \code{3L}.}
-
 \item{col_target_aware}{Logical, default \code{TRUE}.}
 
 \item{col_ssmax}{Character, default \code{"qassmax-mlp-elementwise"}.}
 
-\item{row_n_block}{Integer, default \code{3L}.}
-
-\item{row_n_head}{Integer, default \code{8L}.}
-
-\item{row_n_cls}{Integer, default \code{4L}.}
-
 \item{row_rope_base}{Float, default \code{100000}.}
 
 \item{row_rope_interleaved}{Logical, default \code{FALSE}.}
-
-\item{icl_n_block}{Integer, default \code{12L}.}
-
-\item{icl_n_head}{Integer, default \code{8L}.}
 
 \item{icl_ssmax}{Character, default \code{"qassmax-mlp-elementwise"}.}
 

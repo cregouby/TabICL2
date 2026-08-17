@@ -39,9 +39,9 @@ tab_icl2_config <- function(
   row_n_head         = 8L,
   icl_n_head         = 8L,
   feature_group_size = 3L,
-  col_n_cls          = 4L,
-  row_n_cls          = 128L,
-  num_quantiles      = 30L,
+  col_n_cls          = 128L,
+  row_n_cls          = 4L,
+  num_quantiles      = 999L,
   ...
 ) {
   check_number_whole(embed_dim,          min = 1)
@@ -78,7 +78,7 @@ tab_icl2_config <- function(
       col_n_head         = as.integer(col_n_head),
       row_n_head         = as.integer(row_n_head),
       icl_n_head         = as.integer(icl_n_head),
-      feature_group_size = as.integer(feature_group_size),
+      col_feature_group_size = as.integer(feature_group_size),
       col_n_cls          = as.integer(col_n_cls),
       row_n_cls          = as.integer(row_n_cls),
       num_quantiles      = as.integer(num_quantiles)
