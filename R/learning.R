@@ -257,7 +257,8 @@ ICLearning <- torch::nn_module(
     # Recursive helper function
     process_node <- function(node, R_test) {
       # Concatenate node data with test data
-      node_R <- torch_cat(list(node$R$to(device = device), R_test), dim = 1L)
+      R_node <- node$R$to(device = device)
+      node_R <- torch_cat(list(R_node, R_test), dim = 1L)
 
       if (node$is_leaf) {
         # Leaf node: direct classification
