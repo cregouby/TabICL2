@@ -15,6 +15,14 @@ The caching strategy focuses on:
 \item ICLearning: Cache K/V from training data at each layer of the ICL transformer
 }
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://cregouby.github.io/TabICL2/}
+  \item \url{https://github.com/cregouby/TabICL2/}
+}
+
+}
 \author{
 \strong{Maintainer}: Christophe Regouby \email{christophe.regouby@free.fr}
 

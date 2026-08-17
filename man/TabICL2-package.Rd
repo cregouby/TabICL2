@@ -7,6 +7,14 @@
 \description{
 A TabICL2 tabular foundation model.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://cregouby.github.io/TabICL2/}
+  \item \url{https://github.com/cregouby/TabICL2/}
+}
+
+}
 \author{
 \strong{Maintainer}: Christophe Regouby \email{christophe.regouby@free.fr}
 
