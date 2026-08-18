@@ -435,7 +435,7 @@ TabICLv2 <- torch::nn_module(
   initialize = function(
     config,
     max_classes = 10L,
-    col_affine = FALSE, col_feature_group = "same", col_feature_group_size = 3L,
+    col_affine = FALSE, col_feature_group = "same",
     col_target_aware = TRUE, col_ssmax = "qassmax-mlp-elementwise",
     row_rope_base = 100000, row_rope_interleaved = FALSE,
     icl_ssmax = "qassmax-mlp-elementwise",

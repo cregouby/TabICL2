@@ -1,5 +1,3 @@
-url: https://cregouby.github.io/TabICL2/
-
 template:
   bootstrap: 5
   params:
@@ -16,3 +14,23 @@ navbar:
   articles: ~
   examples:
     text: Examples
+
+reference:
+- title: Complete model usage
+  desc: Manage and operate the complete TabICLv2 model
+  contents:
+  - starts_with("tab_icl2")
+  - predict
+  - augment
+- title: TabICLv2 sub-components
+  desc: TabICLv2 model modules (developper related)
+  contents:
+  - starts_with("[C-T]")
+- title: TabICLv2 infrastructure features
+  desc: Manage TabICLv2 infrastructure components
+  contents:
+  - starts_with("async")
+  - starts_with("disk")
+  - starts_with("enforce")
+  - starts_with("flash")
+  - starts_with("kv_cache")

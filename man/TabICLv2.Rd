@@ -9,7 +9,6 @@ TabICLv2(
   max_classes = 10L,
   col_affine = FALSE,
   col_feature_group = "same",
-  col_feature_group_size = 3L,
   col_target_aware = TRUE,
   col_ssmax = "qassmax-mlp-elementwise",
   row_rope_base = 1e+05,
