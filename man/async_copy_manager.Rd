@@ -3,21 +3,12 @@
 \name{async_copy_manager}
 \alias{async_copy_manager}
 \title{Manages asynchronous GPU-to-CPU copies using CUDA streams}
-\value{
-An \code{AsyncCopyManager} object.
-}
 \description{
-Uses a dedicated CUDA stream for device-to-host (D2H) transfers, allowing
-GPU computation to overlap with data movement.
+Note: R torch does not expose a CUDA Stream API. This class therefore
+falls back to synchronous D2H copies on every platform. The public
+interface matches the Python version so that downstream code can be
+ported verbatim.
 }
-\section{Methods}{
-
-\describe{
-\item{\code{reset_bytes_counter()}}{Reset the bytes written counter}
-\item{\code{clear()}}{Clear pending copies without completing them}
-}
-}
-
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{

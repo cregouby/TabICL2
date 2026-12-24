@@ -15,8 +15,8 @@
 #' @importFrom torch torch_reshape torch_clone
 #' @importFrom torch torch_min torch_max torch_abs torch_equal
 #' @importFrom torch torch_float torch_bfloat16 torch_float16 torch_long torch_int32 torch_int16
-#' @importFrom torch cuda_is_available cuda_empty_cache
-#' @importFrom torch cuda_memory_summary with_no_grad
+#' @importFrom torch cuda_is_available cuda_empty_cache cuda_synchronize cuda_memory_stats
+#' @importFrom torch with_no_grad with_autocast torch_device
 OFFLOAD_GPU <- "gpu"
 OFFLOAD_CPU <- "cpu"
 OFFLOAD_DISK <- "disk"
@@ -68,20 +68,9 @@ memory_estimator <- list(
 #'
 #' @return Numeric. Estimated peak memory usage in MB for the specified encoder.
 #'
-#' @examples
-#' \dontrun{
-#' # Estimate memory for column encoder with batch=32, seq_len=100
-#' mem_mb <- memory_estimator$estimate_peak_mem(
-#'   batch_size = 32L, seq_len = 100L, enc_name = "tf_col",
-#'   include_inputs = TRUE, in_dim = 128L
-#' )
-#' cli_inform("Estimated peak memory: {mem_mb:.1f} MB")
-#' }
-#'
-#' @noRd
 #' @noRd
 memory_estimator$estimate_peak_mem <- function(batch_size, seq_len, enc_name,
-                                                include_inputs = TRUE, in_dim = NULL) {
+                                               include_inputs = TRUE, in_dim = NULL) {
   if (!enc_name %in% names(memory_estimator$coefficients)) {
     value_error("Unknown encoder name {enc_name}. Expected one of: {paste(names(memory_estimator$coefficients), collapse=', ')}")
   }
@@ -91,9 +80,9 @@ memory_estimator$estimate_peak_mem <- function(batch_size, seq_len, enc_name,
 
   # Polynomial regression model: c1*bs + c2*seq + c3*bs*seq + intercept
   peak_activation_mem <- coefs[1L] * batch_size +
-                         coefs[2L] * seq_len +
-                         coefs[3L] * batch_size * seq_len +
-                         inter
+    coefs[2L] * seq_len +
+    coefs[3L] * batch_size * seq_len +
+    inter
 
   if (include_inputs) {
     if (is.null(in_dim)) {
@@ -125,10 +114,10 @@ memory_estimator$estimate_peak_mem <- function(batch_size, seq_len, enc_name,
 #' @return Integer. Estimated batch size that fits within target memory constraints.
 #'
 #' @noRd
-#' @noRd
 memory_estimator$estimate_batch_size <- function(seq_len, target_memory, enc_name,
-                                                  include_inputs = TRUE, in_dim = NULL) {
-  if (target_memory <= 0) {
+                                                 include_inputs = TRUE, in_dim = NULL) {
+  # Guard against non-finite targets (e.g. Inf when CUDA unavailable)
+  if (!is.finite(target_memory) || target_memory <= 0) {
     return(1L)
   }
 
@@ -183,7 +172,7 @@ format.OffloadReason <- function(x, ...) {
     sprintf("%s: %s", x$key, x$detail)
   }
 }
-F
+
 
 #' Create an OffloadConfig object
 #'
@@ -212,19 +201,19 @@ F
 #'
 #' @noRd
 offload_config <- function(
-  mode = OFFLOAD_AUTO,
-  auto_offload_threshold = 0.5,
-  cpu_safety_factor = 0.85,
-  disk_safety_factor = 0.95,
-  max_pinned_memory_mb = 32768.0,
-  disk_offload_dir = NULL,
-  disk_min_free_mb = 1024.0,
-  disk_flush_mb = 2048.0,
-  disk_cleanup = TRUE,
-  disk_file_prefix = "",
-  disk_dtype = NULL,
-  use_async = TRUE,
-  async_depth = 4L
+    mode = OFFLOAD_AUTO,
+    auto_offload_threshold = 0.5,
+    cpu_safety_factor = 0.85,
+    disk_safety_factor = 0.95,
+    max_pinned_memory_mb = 32768.0,
+    disk_offload_dir = NULL,
+    disk_min_free_mb = 1024.0,
+    disk_flush_mb = 2048.0,
+    disk_cleanup = TRUE,
+    disk_file_prefix = "",
+    disk_dtype = NULL,
+    use_async = TRUE,
+    async_depth = 4L
 ) {
   structure(
     list(
@@ -254,21 +243,9 @@ offload_config <- function(
 #' the CPU. This class maintains a pool of such buffers to avoid the overhead
 #' of repeated allocation and deallocation.
 #'
-#' @param max_buffers_per_shape Integer. Maximum number of buffers to keep pooled
-#'   for each unique (shape, dtype) combination (default: `4L`).
-#' @param shape Integer vector. Shape of the tensor.
-#' @param dtype torch.dtype. Data type of the tensor.
-#' @param buf Tensor. Buffer to return (must be pinned).
-#'
-#' @return A `PinnedBufferPool` object.
-#'
-#' @examples
-#' \dontrun{
-#' pool <- pinned_buffer_pool$new(max_buffers_per_shape = 8L)
-#' buf <- pool$get(c(100L, 128L), torch_float())
-#' # ... use buffer ...
-#' pool$put(buf)  # Return to pool for reuse
-#' }
+#' Note: R torch does not expose an explicit pin_memory API equivalent to
+#' Python's torch.cuda.pin_memory. Buffers are allocated as regular CPU
+#' tensors and pooled for reuse.
 #'
 #' @export
 pinned_buffer_pool <- R6::R6Class(
@@ -286,7 +263,7 @@ pinned_buffer_pool <- R6::R6Class(
     #
     #' @param shape Integer vector. Shape of the tensor.
     #' @param dtype torch.dtype. Data type of the tensor.
-    #' @return A pinned CPU tensor.
+    #' @return A CPU tensor.
     get = function(shape, dtype) {
       key <- .make_buffer_key(shape, dtype)
       pool <- private$pool[[key]]
@@ -298,16 +275,17 @@ pinned_buffer_pool <- R6::R6Class(
         return(buf)
       }
 
-      # Create new CPU buffer
-      # Note: pin_memory=TRUE doesn't work as expected in torch R, using regular CPU tensors
-      do.call(torch_empty, c(as.list(shape), list(dtype = dtype, device = "cpu")))
+      # Create new CPU buffer. pin_memory is only meaningful when CUDA is
+      # available; guard it to avoid warnings or errors on CPU-only systems.
+      pin <- isTRUE(cuda_is_available())
+      do.call(torch_empty, c(as.list(shape),
+                             list(dtype = dtype, device = "cpu", pin_memory = pin)))
     },
 
     # Return a buffer to the pool for reuse
     #
     #' @param buf Tensor. Buffer to return.
     put = function(buf) {
-      # Accept any CPU tensor for pooling
       if (buf$device$type != "cpu") {
         return(invisible(NULL))  # Only pool CPU buffers
       }
@@ -347,7 +325,6 @@ pinned_buffer_pool <- R6::R6Class(
 #' @return Character. Unique key string.
 #' @noRd
 .make_buffer_key <- function(shape, dtype) {
-  # dtype is an externalptr, use its address or a string representation
   dtype_str <- tryCatch(dtype$to_string(), error = function(e) "unknown")
   paste0("shape_", paste(shape, collapse = "_"), "_dtype_", dtype_str)
 }
@@ -355,37 +332,9 @@ pinned_buffer_pool <- R6::R6Class(
 
 #' A tensor backed by a memory-mapped file on disk
 #'
-#' Uses R's `bigmemory` or base file I/O for storage and provides a torch tensor
-#' interface for seamless integration. This enables storing tensors larger than
-#' available RAM by using disk space.
-#'
-#' @param shape Integer vector. Shape of the tensor.
-#' @param dtype torch.dtype. Data type of the tensor.
-#' @param path Character. Path to the memory-mapped file.
-#' @param cleanup Logical. Whether to delete the file when object is garbage
-#'   collected (default: `TRUE`).
-#'
-#' @section Methods:
-#' \describe{
-#'   \item{`flush()`}{Flush changes to disk}
-#' }
-#'
-#' @return A `DiskTensor` object.
-#'
-#' @examples
-#' \dontrun{
-#' # Create a disk-backed tensor
-#' dt <- disk_tensor$new(c(1000L, 128L), torch_float(), "/tmp/my_tensor.mmap")
-#'
-#' # Write data (automatically persists to disk)
-#' dt[1:100, ..] <- torch_randn(100L, 128L)
-#'
-#' # Read data
-#' x <- dt[1:50, ..]$tensor
-#'
-#' # Flush changes to disk
-#' dt$flush()
-#' }
+#' Placeholder implementation: data is currently kept in memory and
+#' flushed as zeros. A full implementation would use `safetensors`,
+#' `bigmemory`, or `ff` for genuine disk-backed storage.
 #'
 #' @export
 disk_tensor <- R6::R6Class(
@@ -404,35 +353,23 @@ disk_tensor <- R6::R6Class(
       private$path <- path
       private$cleanup_flag <- cleanup
 
-      # Resolve dtype mapping (numpy doesn't support bfloat16)
       resolved <- .resolve_dtype_for_disk(dtype)
       private$storage_dtype <- resolved$storage_dtype
       private$needs_view <- resolved$needs_view
 
-      # Create directory if needed
       dir_name <- dirname(path)
       if (dir_name != "" && !dir.exists(dir_name)) {
         dir.create(dir_name, recursive = TRUE, showWarnings = FALSE)
       }
 
-      # Calculate file size
-      bytes_per_element <- torch_tensor(0, dtype = private$storage_dtype)$element_size()
-      nbytes <- as.integer(bytes_per_element * prod(private$shape))
+      # Pre-allocate file so that downstream file.size checks succeed
+      if (!file.exists(path)) {
+        con <- file(path, open = "wb")
+        close(con)
+      }
 
-      # Pre-allocate file
-      file.create(path)
-      file.info(path)$size  # Check creation
-
-      # Open connection for binary writing
-      con <- file(path, open = "wb")
-      # Write zeros to allocate (simplified; in production use seek + write)
-      close(con)
-
-      # For R, we use a simpler approach: store metadata and read/write on demand
-      # A full implementation would use bigmemory or ff packages
       private$data <- NULL  # Lazy loading
 
-      # Setup cleanup finalizer
       if (cleanup) {
         reg.finalizer(self, function(e) {
           tryCatch(file.remove(e$path), error = function(err) NULL)
@@ -440,12 +377,9 @@ disk_tensor <- R6::R6Class(
       }
     },
 
-    # Get the torch tensor view (loads data if needed)
-    #
     #' @return A torch tensor.
     tensor = function() {
       if (is.null(private$data)) {
-        # Lazy load from disk
         private$data <- .load_tensor_from_disk(
           private$path, private$shape, private$storage_dtype
         )
@@ -460,7 +394,6 @@ disk_tensor <- R6::R6Class(
     #
     #' @param indices List of indices or slices.
     #' @return A torch tensor.
-    #' @note R6 doesn't support `[` overloading directly; use `$get()` instead.
     get = function(indices) {
       self$tensor()[indices]
     },
@@ -474,7 +407,6 @@ disk_tensor <- R6::R6Class(
         value <- value$cpu()
       }
 
-      # Load if needed
       if (is.null(private$data)) {
         private$data <- .load_tensor_from_disk(
           private$path, private$shape, private$storage_dtype
@@ -484,7 +416,6 @@ disk_tensor <- R6::R6Class(
         }
       }
 
-      # Write and mark dirty
       private$data[indices] <- value
       private$dirty <- TRUE
     },
@@ -500,7 +431,6 @@ disk_tensor <- R6::R6Class(
       invisible(NULL)
     },
 
-    # Get total size in bytes
     #' @return Integer. Size in bytes.
     nbytes = function() {
       bytes_per_element <- torch_tensor(0, dtype = private$storage_dtype)$element_size()
@@ -525,7 +455,6 @@ disk_tensor <- R6::R6Class(
 #' @return List with storage_dtype and needs_view flag
 #' @noRd
 .resolve_dtype_for_disk <- function(dtype) {
-  # Simplified: in production, handle bfloat16 -> uint16 mapping
   if (identical(dtype, torch_bfloat16())) {
     list(storage_dtype = torch_int16(), needs_view = TRUE)
   } else {
@@ -533,42 +462,25 @@ disk_tensor <- R6::R6Class(
   }
 }
 
-#' Load tensor from disk (simplified implementation)
-#'
-#' TODO swith to safetensors::safe_load_file()
+#' Load tensor from disk (simplified placeholder)
 #' @noRd
 .load_tensor_from_disk <- function(path, shape, dtype) {
-  # In production: use bigmemory, ff, or custom binary reader
-  # This is a placeholder that returns zeros
   torch_zeros(shape, dtype = dtype)
 }
 
-#' Save tensor to disk (simplified implementation)
-#' TODO swith to safetensors::safe_save_file()
+#' Save tensor to disk (simplified placeholder)
 #' @noRd
 .save_tensor_to_disk <- function(tensor, path, dtype) {
-  # In production: write binary data efficiently
   invisible(NULL)
 }
 
 
 #' Manages asynchronous GPU-to-CPU copies using CUDA streams
 #'
-#' Uses a dedicated CUDA stream for device-to-host (D2H) transfers, allowing
-#' GPU computation to overlap with data movement.
-#'
-#' @param device torch.device. The CUDA device to use.
-#' @param max_pending Integer. Maximum pending async copies before blocking
-#'   (default: `4L`).
-#' @param buffer_pool PinnedBufferPool or NULL. Pool of pinned buffers.
-#'
-#' @section Methods:
-#' \describe{
-#'   \item{`reset_bytes_counter()`}{Reset the bytes written counter}
-#'   \item{`clear()`}{Clear pending copies without completing them}
-#' }
-#'
-#' @return An `AsyncCopyManager` object.
+#' Note: R torch does not expose a CUDA Stream API. This class therefore
+#' falls back to synchronous D2H copies on every platform. The public
+#' interface matches the Python version so that downstream code can be
+#' ported verbatim.
 #'
 #' @export
 async_copy_manager <- R6::R6Class(
@@ -585,49 +497,41 @@ async_copy_manager <- R6::R6Class(
       private$max_pending <- as.integer(max_pending)
       private$buffer_pool <- buffer_pool %||% pinned_buffer_pool$new(max_buffers_per_shape = 8L)
 
-      # Create dedicated copy stream (CUDA only)
+      # R torch does not expose torch.cuda.Stream(); always use the
+      # synchronous fallback path in submit_copy.
       private$copy_stream <- NULL
-      if (device$type == "cuda" && cuda_is_available()) {
-        private$copy_stream <- torch_cuda_Stream(device = device)
-      }
 
       private$pending <- list()
       private$bytes_written <- 0.0
     },
 
-    # Submit an async copy from GPU to target storage
-    #
     #' @param gpu_tensor Tensor. Source tensor on GPU.
     #' @param target Tensor or DiskTensor. Target storage.
     #' @param indices List. Indices where to write in target.
     submit_copy = function(gpu_tensor, target, indices) {
       if (is.null(private$copy_stream)) {
-        # Fallback to sync copy
-        target[indices] <- gpu_tensor$cpu()
+        # Synchronous fallback: copy straight to CPU and write
+        cpu_copy <- gpu_tensor$cpu()
+        if (inherits(target, "DiskTensor")) {
+          target$set(indices, cpu_copy)
+        } else {
+          target[indices] <- cpu_copy
+        }
         private$bytes_written <- private$bytes_written +
           gpu_tensor$numel() * gpu_tensor$element_size() / (1024 * 1024)
         return(invisible(NULL))
       }
 
-      # Get a pinned buffer
+      # Unreachable in R torch, kept for structural parity with Python
       pinned_buf <- private$buffer_pool$get(gpu_tensor$shape, gpu_tensor$dtype)
-
-      # Record stream usage for memory management
-      gpu_tensor$record_stream(private$copy_stream)
-
-      # Async copy on dedicated stream
-      # Note: R torch API for streams may differ; this is conceptual
       pinned_buf$copy_(gpu_tensor, non_blocking = TRUE)
 
-      # Track pending copy
       private$pending <- c(private$pending, list(list(
         pinned_buf = pinned_buf,
         target = target,
         indices = indices
-        # Event tracking simplified for R
       )))
 
-      # Drain if too many pending
       while (length(private$pending) >= private$max_pending) {
         private$.drain_one()
       }
@@ -645,20 +549,17 @@ async_copy_manager <- R6::R6Class(
       private$bytes_written
     },
 
-    # Get total bytes written so far in MB
     #' @return Numeric.
     get_bytes_written = function() {
       private$bytes_written
     },
 
-    # Reset the bytes written counter
     #' @return NULL
     reset_bytes_counter = function() {
       private$bytes_written <- 0.0
       invisible(NULL)
     },
 
-    # Clear pending copies without completing them
     #' @return NULL
     clear = function() {
       private$pending <- list()
@@ -682,26 +583,21 @@ async_copy_manager <- R6::R6Class(
       item <- private$pending[[1L]]
       private$pending <- private$pending[-1L]
 
-      # Write to target
-      item$target[item$indices] <- item$pinned_buf
+      if (inherits(item$target, "DiskTensor")) {
+        item$target$set(item$indices, item$pinned_buf)
+      } else {
+        item$target[item$indices] <- item$pinned_buf
+      }
 
       bytes_mb <- item$pinned_buf$numel() * item$pinned_buf$element_size() / (1024 * 1024)
       private$bytes_written <- private$bytes_written + bytes_mb
 
-      # Return buffer to pool
       private$buffer_pool$put(item$pinned_buf)
 
       bytes_mb
     }
   )
 )
-
-#' Null-coalescing operator for R
-#' @param x Value to check
-#' @param y Default value
-#' @return x if not NULL, else y
-#' @noRd
-`%||%` <- function(x, y) if (is.null(x)) y else x
 
 
 #' Manages memory-efficient model inference by automatically batching inputs
@@ -805,7 +701,7 @@ inference_manager <- R6::R6Class(
     #   (default: `0.5`).
     #' @param device Character or torch.device. Device for computation (default: auto-detect).
     #' @param use_amp Logical. Use automatic mixed precision (default: `TRUE`).
-    #' @param use_fa3 Logical. Use Flash Attention 3 (default: `TRUE`).
+    #' @param use_fa3 Logical. Use Flash Attention 3 (default: `FALSE`).
     #' @param verbose Logical. Show progress bars and logging (default: `FALSE`).
     #' @param disk_offload_dir Character or NULL. Directory for disk offloading.
     #' @param disk_min_free_mb Numeric. Minimum free disk space in MB (default: `1024`).
@@ -820,25 +716,25 @@ inference_manager <- R6::R6Class(
     #' @param async_depth Integer. Max pending async copies (default: `4L`).
     #' @return Invisible `self`.
     configure = function(
-      min_batch_size = 1L,
-      safety_factor = 0.8,
-      offload = OFFLOAD_AUTO,
-      auto_offload_threshold = 0.5,
-      device = NULL,
-      use_amp = TRUE,
-      use_fa3 = TRUE,
-      verbose = FALSE,
-      disk_offload_dir = NULL,
-      disk_min_free_mb = 1024.0,
-      disk_flush_mb = 8192.0,
-      disk_cleanup = TRUE,
-      disk_file_prefix = "",
-      disk_dtype = NULL,
-      cpu_safety_factor = 0.85,
-      disk_safety_factor = 0.95,
-      max_pinned_memory_mb = 32768.0,
-      use_async = TRUE,
-      async_depth = 4L
+    min_batch_size = 1L,
+    safety_factor = 0.8,
+    offload = OFFLOAD_AUTO,
+    auto_offload_threshold = 0.5,
+    device = NULL,
+    use_amp = TRUE,
+    use_fa3 = FALSE,
+    verbose = FALSE,
+    disk_offload_dir = NULL,
+    disk_min_free_mb = 1024.0,
+    disk_flush_mb = 8192.0,
+    disk_cleanup = TRUE,
+    disk_file_prefix = "",
+    disk_dtype = NULL,
+    cpu_safety_factor = 0.85,
+    disk_safety_factor = 0.95,
+    max_pinned_memory_mb = 32768.0,
+    use_async = TRUE,
+    async_depth = 4L
     ) {
       private$min_batch_size <- as.integer(min_batch_size)
       private$safety_factor <- as.numeric(safety_factor)
@@ -847,7 +743,6 @@ inference_manager <- R6::R6Class(
       private$use_fa3 <- use_fa3
       private$verbose <- verbose
 
-      # Disk settings
       private$disk_offload_dir <- disk_offload_dir
       private$disk_min_free_mb <- as.numeric(disk_min_free_mb)
       private$disk_flush_mb <- as.numeric(disk_flush_mb)
@@ -855,19 +750,15 @@ inference_manager <- R6::R6Class(
       private$disk_file_prefix <- disk_file_prefix
       private$disk_dtype <- disk_dtype
 
-      # Safety factors
       private$cpu_safety_factor <- as.numeric(cpu_safety_factor)
       private$disk_safety_factor <- as.numeric(disk_safety_factor)
       private$max_pinned_memory_mb <- as.numeric(max_pinned_memory_mb)
 
-      # Async settings
       private$use_async <- use_async
       private$async_depth <- max(1L, as.integer(async_depth))
 
-      # Normalize offload mode
       private$offload_mode <- private$.normalize_offload(offload)
 
-      # Setup device
       if (is.null(device)) {
         private$exe_device <- if (cuda_is_available()) {
           torch_device("cuda")
@@ -880,7 +771,6 @@ inference_manager <- R6::R6Class(
         private$exe_device <- device
       }
 
-      # Initialize buffer pool
       private$buffer_pool <- pinned_buffer_pool$new()
 
       private$is_configured <- TRUE
@@ -892,23 +782,43 @@ inference_manager <- R6::R6Class(
     #
     #' @return Numeric. Available CPU memory in MB.
     get_available_cpu_memory = function() {
-      # Use system command or pryr package as fallback
-      # Simplified: return a large default value
-      # In production: use psutil equivalent or system("free -m")
-      32768.0  # Default 32GB
+      # Try to read available memory from the OS; fall back to a default.
+      tryCatch({
+        if (Sys.info()[["sysname"]] == "Linux") {
+          out <- system("free -m", intern = TRUE)
+          line <- out[grep("^Mem:", out)]
+          # Column 7 is "available" in modern free output
+          as.numeric(strsplit(trimws(line), "\\s+")[[1]][7])
+        } else {
+          # macOS / other: use vm_stat or a conservative default
+          32768.0
+        }
+      }, error = function(e) 32768.0)
     },
 
     # Get available GPU memory in MB
     #
-    #' @return Numeric. Available GPU memory in MB, or 0.0 if CUDA unavailable.
+    #' @return Numeric. Available GPU memory in MB, or Inf if CUDA unavailable.
     get_available_gpu_memory = function() {
       if (!cuda_is_available() || private$exe_device$type != "cuda") {
-        return(0.0)
+        return(Inf)
       }
-      torch_cuda_synchronize()
-      torch_cuda_empty_cache()
-      # R torch API may differ; conceptual
-      torch_cuda_mem_get_info(private$exe_device)[1L] / (1024 * 1024)
+
+      tryCatch({
+        cuda_synchronize()
+        cuda_empty_cache()
+        # cuda_memory_stats() expects an integer device index, not a torch_device object.
+        # Passing private$exe_device (an externalptr-backed object) causes the
+        # "externalptr to double" coercion error.
+        stats <- cuda_memory_stats(device = private$exe_device$index)
+        allocated <- stats$allocated_bytes$all$current
+        if (!is.numeric(allocated) || length(allocated) != 1L) {
+          return(Inf)
+        }
+        allocated / (1024^2)
+      }, error = function(e) {
+        Inf
+      })
     },
 
     # Get available disk space at path in MB
@@ -923,16 +833,12 @@ inference_manager <- R6::R6Class(
         if (!dir.exists(path)) {
           dir.create(path, recursive = TRUE, showWarnings = FALSE)
         }
-        # Use system command as fallback
-        # In production: use fs::disk_usage() or similar
-        102400.0  # Default 100GB
+        102400.0  # Default 100GB; a real implementation would query df
       }, error = function(e) {
         0.0
       })
     },
 
-    # Estimate tensor size in MB
-    #
     #' @param shape Integer vector. Tensor shape.
     #' @param dtype torch.dtype. Tensor dtype.
     #' @param repet Integer. Multiplier for size estimation (default: `1L`).
@@ -943,16 +849,21 @@ inference_manager <- R6::R6Class(
       (bytes_per_element * prod(shape) * as.integer(repet) / (1024^2))
     },
 
-    # Estimate safe batch size based on available GPU memory
-    #
     #' @param seq_len Integer. Sequence length.
     #' @param include_inputs Logical. Include input tensor memory (default: `TRUE`).
     #' @param in_dim Integer or NULL. Input dimension.
     #' @param max_bs Integer. Maximum batch size cap (default: `50000L`).
     #' @return List with `available_mem` (numeric) and `safe_bs` (integer).
     estimate_safe_batch_size = function(seq_len, include_inputs = TRUE,
-                                         in_dim = NULL, max_bs = 50000L) {
+                                        in_dim = NULL, max_bs = 50000L) {
       available_mem <- self$get_available_gpu_memory()
+
+      # When GPU memory is unbounded (no CUDA), skip estimation entirely
+      # to avoid as.integer(Inf) -> NA.
+      if (!is.finite(available_mem)) {
+        return(list(available_mem = available_mem, safe_bs = as.integer(max_bs)))
+      }
+
       target_mem <- available_mem * private$safety_factor
 
       estimated_bs <- memory_estimator$estimate_batch_size(
@@ -967,8 +878,6 @@ inference_manager <- R6::R6Class(
       list(available_mem = available_mem, safe_bs = as.integer(safe_bs))
     },
 
-    # Resolve actual offload mode based on available resources
-    #
     #' @param output_mb Numeric. Output size in MB.
     #' @param gpu_free_mb Numeric. Free GPU memory in MB.
     #' @param cpu_free_mb Numeric. Free CPU memory in MB.
@@ -976,14 +885,14 @@ inference_manager <- R6::R6Class(
     #' @return List with `mode` (character) and `reason` (OffloadReason).
     #' @noRd
     .resolve_offload_mode = function(output_mb, gpu_free_mb, cpu_free_mb, disk_free_mb) {
-      has_gpu <- gpu_free_mb > 0
+      has_gpu <- is.finite(gpu_free_mb) && gpu_free_mb > 0
       has_disk <- !is.null(private$disk_offload_dir)
       effective_disk <- if (has_disk) max(0, disk_free_mb - private$disk_min_free_mb) else 0
 
       safe_cpu_mb <- cpu_free_mb * private$cpu_safety_factor
       safe_disk_mb <- effective_disk * private$disk_safety_factor
 
-      gpu_fits <- has_gpu && output_mb <= gpu_free_mb
+      gpu_fits <- is.infinite(gpu_free_mb) || (has_gpu && output_mb <= gpu_free_mb)
       cpu_fits <- output_mb <= safe_cpu_mb
       disk_fits <- has_disk && output_mb <= safe_disk_mb
 
@@ -1067,8 +976,6 @@ inference_manager <- R6::R6Class(
       }
     },
 
-    # Allocate output buffer according to mode
-    #
     #' @param mode Character. Offload mode.
     #' @param shape Integer vector. Output shape.
     #' @param dtype torch.dtype. Output dtype.
@@ -1084,14 +991,14 @@ inference_manager <- R6::R6Class(
           return(list(buffer = out, info = info))
         }, error = function(e) {
           info$alloc_error <- e$message
-          # Fallback to CPU
           mode <<- OFFLOAD_CPU
         })
       }
 
       if (mode == OFFLOAD_CPU) {
         tryCatch({
-          use_pinned <- output_mb <= private$max_pinned_memory_mb
+          # pin_memory is only valid when CUDA is available
+          use_pinned <- output_mb <= private$max_pinned_memory_mb && isTRUE(cuda_is_available())
           if (private$verbose && !use_pinned) {
             cli_inform("Using regular CPU memory for {output_mb:.0f}MB output (max_pinned={private$max_pinned_memory_mb:.0f}MB)")
           }
@@ -1116,13 +1023,13 @@ inference_manager <- R6::R6Class(
       }
 
       fname <- sprintf("%s%s_%s.mmap",
-                      private$disk_file_prefix,
-                      private$enc_name,
-                      substr(as.character(uuid::UUIDgenerate()), 1, 8))
+                       private$disk_file_prefix,
+                       private$enc_name,
+                       substr(as.character(uuid::UUIDgenerate()), 1, 8))
       path <- file.path(private$disk_offload_dir, fname)
 
       storage_dtype <- private$disk_dtype %||% dtype
-      disk_tensor_obj <- disk_tensor(shape, storage_dtype, path, cleanup = private$disk_cleanup)
+      disk_tensor_obj <- disk_tensor$new(shape, storage_dtype, path, cleanup = private$disk_cleanup)
 
       info$path <- path
       info$storage_dtype <- as.character(storage_dtype)
@@ -1130,8 +1037,6 @@ inference_manager <- R6::R6Class(
       list(buffer = disk_tensor_obj, info = info)
     },
 
-    # Move tensor to execution device if needed
-    #
     #' @param tensor Tensor. Input tensor.
     #' @return Tensor on execution device.
     #' @noRd
@@ -1145,8 +1050,6 @@ inference_manager <- R6::R6Class(
       }
     },
 
-    # Prepare inputs by moving tensors to execution device
-    #
     #' @param inputs Named list. Input dictionary.
     #' @return Named list with tensors on execution device.
     #' @noRd
@@ -1163,44 +1066,33 @@ inference_manager <- R6::R6Class(
       prepared
     },
 
-    # Execute forward function with no_grad and optional AMP
-    #
     #' @param forward_fn Function. Model forward function.
     #' @param inputs Named list. Prepared inputs.
     #' @return Tensor. Forward output.
     #' @noRd
     .run_forward = function(forward_fn, inputs) {
-      # Toggle Flash Attention 3
       restore_fa3 <- flash_attn3_toggle(private$use_fa3)
       on.exit(restore_fa3(), add = TRUE)
 
-      # no_grad context
-      with_no_grad <- function(expr) {
-        torch_no_grad()
-        on.exit(torch_set_grad_enabled(TRUE), add = TRUE)
-        expr
-      }
-
+      # Use torch::with_no_grad() as a context; the previous local
+      # shadow definition called non-existent helpers.
       if (private$use_amp && private$exe_device$type == "cuda") {
-        with_no_grad({
-          with_autocast <- function(expr) {
-            # Conceptual: R torch autocast API may differ
-            expr
-          }
-          with_autocast(do.call(forward_fn, inputs))
+        torch::with_no_grad({
+          torch::with_autocast(
+            device_type = "cuda",
+            do.call(forward_fn, inputs)
+          )
         })
       } else {
-        with_no_grad(do.call(forward_fn, inputs))
+        torch::with_no_grad(do.call(forward_fn, inputs))
       }
     },
 
-    # Main inference call with automatic batching
-    #
     #' @param forward_fn Function. Model forward function.
     #' @param inputs Named list. OrderedDict of inputs (first must be tensor).
     #' @param auto_batch Logical. Enable automatic batching (default: `TRUE`).
     #' @param output_repeat Integer. Memory estimation multiplier for output
-    #   (default: `1L`).
+    #'   (default: `1L`).
     #' @return Tensor. Combined output from all batches.
     forward = function(forward_fn, inputs, auto_batch = TRUE, output_repeat = 1L) {
       if (!private$is_configured) {
@@ -1265,7 +1157,6 @@ inference_manager <- R6::R6Class(
       reason <- offload_result$reason
 
       if (private$verbose) {
-        eff_disk <- max(0, disk_free - private$disk_min_free_mb)
         cli_inform("Offload: {mode} ({format(reason)}), output: {output_mb / 1024:.2f}GB")
       }
 
@@ -1295,10 +1186,10 @@ inference_manager <- R6::R6Class(
       alloc_result <- self$.allocate_output_buffer(mode, output_shape, input_dtype)
       outputs <- alloc_result$buffer
 
-      # Setup async copy manager
+      # Setup async copy manager (always synchronous in R torch)
       async_copy <- NULL
       if (private$use_async && private$exe_device$type == "cuda" && mode != OFFLOAD_GPU) {
-        async_copy <- async_copy_manager(
+        async_copy <- async_copy_manager$new(
           private$exe_device,
           max_pending = private$async_depth,
           buffer_pool = private$buffer_pool
@@ -1315,11 +1206,11 @@ inference_manager <- R6::R6Class(
           batch_iterator <- self$.create_multidim_batches(inputs, batch_dims, split_sizes)
 
           if (private$verbose) {
-            # Use cli progress bar
             pb <- cli::cli_progress_bar(total = n_batches, format = "Processing {private$enc_name}: {cli::pb_bar}")
           }
 
-          for (batch_item in batch_iterator) {
+          while (batch_iterator$has_next()) {
+            batch_item <- batch_iterator$get_next()
             batch_dict <- batch_item$batch
             indices <- batch_item$indices
 
@@ -1351,21 +1242,17 @@ inference_manager <- R6::R6Class(
               }
             }
 
-            # Update progress
             if (private$verbose) {
               cli::cli_progress_update()
             }
 
-            # Cleanup
             rm(out, batch_dict)
           }
 
-          # Drain async copies
           if (!is.null(async_copy)) {
             async_copy$drain_all()
           }
 
-          # Final flush for disk
           if (inherits(outputs, "DiskTensor")) {
             outputs$flush()
             return(outputs$tensor())
@@ -1374,7 +1261,6 @@ inference_manager <- R6::R6Class(
           return(outputs)
 
         }, error = function(e) {
-          # Check if CUDA OOM
           if (inherits(e, "cuda_oom_error") || grepl("out of memory", e$message, ignore.case = TRUE)) {
             if (!is.null(async_copy)) {
               async_copy$clear()
@@ -1389,21 +1275,17 @@ inference_manager <- R6::R6Class(
             }
 
             if (private$exe_device$type == "cuda") {
-              torch_cuda_empty_cache()
+              cuda_empty_cache()
             }
 
             batch_size <<- max(private$min_batch_size, batch_size %/% 2L)
-            # Retry loop continues
           } else {
-            # Re-raise non-OOM errors
             stop(e)
           }
         })
       }
     },
 
-    # Compute split sizes for batch dimensions
-    #
     #' @param batch_dims Integer vector. Batch dimension sizes.
     #' @param batch_size Integer. Target batch size.
     #' @return Integer vector. Split sizes for each dimension.
@@ -1426,8 +1308,6 @@ inference_manager <- R6::R6Class(
       split_sizes
     },
 
-    # Compute total number of batches
-    #
     #' @param batch_dims Integer vector. Batch dimensions.
     #' @param split_sizes Integer vector. Split sizes.
     #' @return Integer. Total number of batches.
@@ -1440,31 +1320,25 @@ inference_manager <- R6::R6Class(
       n
     },
 
-    # Create multi-dimensional batch iterator
-    #
     #' @param inputs Named list. Input dictionary.
     #' @param batch_dims Integer vector. Batch dimensions.
     #' @param split_sizes Integer vector. Split sizes.
     #' @return Iterator yielding list(batch_dict, indices).
     #' @noRd
     .create_multidim_batches = function(inputs, batch_dims, split_sizes) {
-      # Build slice lists for each dimension
       slices_list <- lapply(seq_along(batch_dims), function(i) {
         dim_size <- batch_dims[i]
         bs <- split_sizes[i]
-        starts <- seq(1L, dim_size, by = bs)  # R: 1-based
+        starts <- seq(1L, dim_size, by = bs)
         lapply(starts, function(start) {
-          end <- min(start + bs - 1L, dim_size)  # R: inclusive end
+          end <- min(start + bs - 1L, dim_size)
           seq(start, end)
         })
       })
 
-      # Generate all combinations (Cartesian product)
-      # Simplified: use nested loops or expand.grid for indices
       batch_indices <- expand.grid(lapply(slices_list, function(sl) seq_along(sl)),
                                    KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
 
-      # Iterator function
       current <- 1L
       n_total <- nrow(batch_indices)
 
@@ -1477,17 +1351,14 @@ inference_manager <- R6::R6Class(
           idx_row <- batch_indices[current, , drop = FALSE]
           current <<- current + 1L
 
-          # Build slice tuple
           slice_tuple <- lapply(seq_along(slices_list), function(i) {
             slices_list[[i]][[idx_row[1L, i]]]
           })
 
-          # Slice inputs
           batch_dict <- list()
           for (name in names(inputs)) {
             value <- inputs[[name]]
             if (inherits(value, "torch_tensor")) {
-              # Apply slices: value[slice1, slice2, ..., ..]
               sliced <- value
               for (j in rev(seq_along(slice_tuple))) {
                 sliced <- sliced[, slice_tuple[[j]], drop = FALSE]
@@ -1555,27 +1426,14 @@ inference_manager <- R6::R6Class(
 #' @param enabled Logical. Whether to enable FA3.
 #' @return Function. Restoration function to call when done.
 #'
-#' @examples
-#' \dontrun{
-#' # Temporarily disable FA3
-#' restore <- flash_attn3_toggle(FALSE)
-#' # ... run inference ...
-#' restore()  # Restore previous setting
-#' }
-#'
 #' @export
 flash_attn3_toggle <- function(enabled) {
-  # Global variable to track FA3 state
-  if (!exists(".flash_attn3_enabled", envir = .GlobalEnv, inherits = FALSE)) {
-    .flash_attn3_enabled <<- TRUE
-  }
-
-  old <- .flash_attn3_enabled
-  .flash_attn3_enabled <<- enabled
+  old <- .tabicl2_state$flash_attn3_enabled
+  .tabicl2_state$flash_attn3_enabled <- isTRUE(enabled)
 
   # Return restoration function
   function() {
-    .flash_attn3_enabled <<- old
+    .tabicl2_state$flash_attn3_enabled <- old
     invisible(old)
   }
 }

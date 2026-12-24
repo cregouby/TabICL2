@@ -35,11 +35,4 @@ on.exit(old(), add = TRUE)
 # ... code that uses attention ...
 }
 
-\dontrun{
-# Temporarily disable FA3
-restore <- flash_attn3_toggle(FALSE)
-# ... run inference ...
-restore()  # Restore previous setting
-}
-
 }

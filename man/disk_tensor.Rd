@@ -3,39 +3,10 @@
 \name{disk_tensor}
 \alias{disk_tensor}
 \title{A tensor backed by a memory-mapped file on disk}
-\value{
-A \code{DiskTensor} object.
-}
 \description{
-Uses R's \code{bigmemory} or base file I/O for storage and provides a torch tensor
-interface for seamless integration. This enables storing tensors larger than
-available RAM by using disk space.
-}
-\note{
-R6 doesn't support \code{[} overloading directly; use \verb{$get()} instead.
-}
-\section{Methods}{
-
-\describe{
-\item{\code{flush()}}{Flush changes to disk}
-}
-}
-
-\examples{
-\dontrun{
-# Create a disk-backed tensor
-dt <- disk_tensor$new(c(1000L, 128L), torch_float(), "/tmp/my_tensor.mmap")
-
-# Write data (automatically persists to disk)
-dt[1:100, ..] <- torch_randn(100L, 128L)
-
-# Read data
-x <- dt[1:50, ..]$tensor
-
-# Flush changes to disk
-dt$flush()
-}
-
+Placeholder implementation: data is currently kept in memory and
+flushed as zeros. A full implementation would use \code{safetensors},
+\code{bigmemory}, or \code{ff} for genuine disk-backed storage.
 }
 \section{Methods}{
 \subsection{Public methods}{

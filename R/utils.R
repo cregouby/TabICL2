@@ -13,6 +13,13 @@
     "38f68362f9dce8a12269d4d59c8aa498", "109 MB")
 )
 
+#' Null-coalescing operator for R
+#' @param x Value to check
+#' @param y Default value
+#' @return x if not NULL, else y
+#' @noRd
+`%||%` <- function(x, y) if (is.null(x)) y else x
+
 # deeply inspired from torchvision:::download_and_cache
 
 #' @importFrom utils download.file

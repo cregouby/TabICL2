@@ -3,23 +3,16 @@
 \name{pinned_buffer_pool}
 \alias{pinned_buffer_pool}
 \title{Pool of pinned CPU memory buffers for efficient GPU-to-CPU transfers}
-\value{
-A \code{PinnedBufferPool} object.
-}
 \description{
 Pinned (page-locked) memory enables faster async GPU-to-CPU data transfers
 by allowing the GPU to directly access the CPU memory without involving
 the CPU. This class maintains a pool of such buffers to avoid the overhead
 of repeated allocation and deallocation.
 }
-\examples{
-\dontrun{
-pool <- pinned_buffer_pool$new(max_buffers_per_shape = 8L)
-buf <- pool$get(c(100L, 128L), torch_float())
-# ... use buffer ...
-pool$put(buf)  # Return to pool for reuse
-}
-
+\details{
+Note: R torch does not expose an explicit pin_memory API equivalent to
+Python's torch.cuda.pin_memory. Buffers are allocated as regular CPU
+tensors and pooled for reuse.
 }
 \section{Methods}{
 \subsection{Public methods}{
@@ -67,7 +60,7 @@ pool$put(buf)  # Return to pool for reuse
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
-    A pinned CPU tensor.
+    A CPU tensor.
   }
 }
 

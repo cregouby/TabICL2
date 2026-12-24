@@ -1,3 +1,7 @@
+# Package-level private state, never locked by R CMD check or load_all
+.tabicl2_state <- new.env(parent = emptyenv())
+.tabicl2_state$flash_attn3_enabled <- TRUE
+
 #' @keywords internal
 "_PACKAGE"
 
