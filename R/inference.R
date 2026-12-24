@@ -699,7 +699,7 @@ inference_manager <- R6::R6Class(
     #   `"disk"`, `TRUE` (cpu), or `FALSE` (gpu) (default: `"auto"`).
     #' @param auto_offload_threshold Numeric. GPU memory threshold for auto offload
     #   (default: `0.5`).
-    #' @param device Character or torch.device. Device for computation (default: auto-detect).
+    #' @param device NULL. Unused. kept for backward compatibility.
     #' @param use_amp Logical. Use automatic mixed precision (default: `TRUE`).
     #' @param use_fa3 Logical. Use Flash Attention 3 (default: `FALSE`).
     #' @param verbose Logical. Show progress bars and logging (default: `FALSE`).
@@ -716,25 +716,25 @@ inference_manager <- R6::R6Class(
     #' @param async_depth Integer. Max pending async copies (default: `4L`).
     #' @return Invisible `self`.
     configure = function(
-    min_batch_size = 1L,
-    safety_factor = 0.8,
-    offload = OFFLOAD_AUTO,
-    auto_offload_threshold = 0.5,
-    device = NULL,
-    use_amp = TRUE,
-    use_fa3 = FALSE,
-    verbose = FALSE,
-    disk_offload_dir = NULL,
-    disk_min_free_mb = 1024.0,
-    disk_flush_mb = 8192.0,
-    disk_cleanup = TRUE,
-    disk_file_prefix = "",
-    disk_dtype = NULL,
-    cpu_safety_factor = 0.85,
-    disk_safety_factor = 0.95,
-    max_pinned_memory_mb = 32768.0,
-    use_async = TRUE,
-    async_depth = 4L
+      min_batch_size = 1L,
+      safety_factor = 0.8,
+      offload = OFFLOAD_AUTO,
+      auto_offload_threshold = 0.5,
+      device = NULL,
+      use_amp = TRUE,
+      use_fa3 = FALSE,
+      verbose = FALSE,
+      disk_offload_dir = NULL,
+      disk_min_free_mb = 1024.0,
+      disk_flush_mb = 8192.0,
+      disk_cleanup = TRUE,
+      disk_file_prefix = "",
+      disk_dtype = NULL,
+      cpu_safety_factor = 0.85,
+      disk_safety_factor = 0.95,
+      max_pinned_memory_mb = 32768.0,
+      use_async = TRUE,
+      async_depth = 4L
     ) {
       private$min_batch_size <- as.integer(min_batch_size)
       private$safety_factor <- as.numeric(safety_factor)
@@ -759,17 +759,7 @@ inference_manager <- R6::R6Class(
 
       private$offload_mode <- private$.normalize_offload(offload)
 
-      if (is.null(device)) {
-        private$exe_device <- if (cuda_is_available()) {
-          torch_device("cuda")
-        } else {
-          torch_device("cpu")
-        }
-      } else if (is.character(device)) {
-        private$exe_device <- torch_device(device)
-      } else {
-        private$exe_device <- device
-      }
+      private$configured_device <- device
 
       private$buffer_pool <- pinned_buffer_pool$new()
 
@@ -1050,22 +1040,6 @@ inference_manager <- R6::R6Class(
       }
     },
 
-    #' @param inputs Named list. Input dictionary.
-    #' @return Named list with tensors on execution device.
-    #' @noRd
-    .prepare_inputs = function(inputs) {
-      prepared <- list()
-      for (name in names(inputs)) {
-        value <- inputs[[name]]
-        if (inherits(value, "torch_tensor")) {
-          prepared[[name]] <- self$.to_exe_device(value)
-        } else {
-          prepared[[name]] <- value
-        }
-      }
-      prepared
-    },
-
     #' @param forward_fn Function. Model forward function.
     #' @param inputs Named list. Prepared inputs.
     #' @return Tensor. Forward output.
@@ -1099,21 +1073,28 @@ inference_manager <- R6::R6Class(
         runtime_error("InferenceManager must be configured before use. Call configure() first.")
       }
 
-      # Non-batched execution
-      if (!auto_batch) {
-        return(self$.run_forward(forward_fn, self$.prepare_inputs(inputs)))
+      # Extract shape info and device from first tensor input
+      first_value <- inputs[[1L]]
+      if (inherits(first_value, "torch_tensor")) {
+        private$exe_device <- if (first_value$is_cuda) {
+          torch_device("cuda", first_value$device$index)
+        } else {
+          torch_device("cpu")
+        }
+      } else {
+        value_error("First input must be a tensor")
       }
 
-      # CPU/MPS: batching not supported (requires CUDA memory APIs)
+      # no-batch mode
+      if (!auto_batch) {
+        return(self$.run_forward(forward_fn, inputs))
+      }
+
+      # auto-batch only for CUDA
       if (private$exe_device$type %in% c("cpu", "mps")) {
         return(do.call(forward_fn, inputs))
       }
 
-      # Extract shape info from first tensor input
-      first_value <- inputs[[1L]]
-      if (!inherits(first_value, "torch_tensor")) {
-        value_error("First input must be a tensor")
-      }
       if (first_value$dim() < 3L) {
         value_error("First tensor must have at least 3 dimensions, got {first_value$dim()}")
       }
@@ -1162,7 +1143,7 @@ inference_manager <- R6::R6Class(
 
       # Single batch case
       if (batch_size >= total_bs) {
-        out <- self$.run_forward(forward_fn, self$.prepare_inputs(inputs))
+        out <- self$.run_forward(forward_fn, inputs)
 
         if (mode == OFFLOAD_GPU) {
           return(out)
@@ -1402,6 +1383,7 @@ inference_manager <- R6::R6Class(
     exe_device = NULL,
     buffer_pool = NULL,
     disk_finalizers = NULL,
+    configured_device = NULL,
 
     .normalize_offload = function(offload) {
       if (is.character(offload)) {

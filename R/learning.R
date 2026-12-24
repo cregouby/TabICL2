@@ -320,11 +320,11 @@ ICLearning <- torch::nn_module(
       out <- self$.predict_standard(R, y_train)
     } else {
       # Classification
-      num_classes <- .torch_unique(y_train[1L, ..])$length
+      num_classes <- .torch_unique(y_train)$length
 
       # Verify all tables have same number of classes
       for (i in seq_len(y_train$shape[1L])) {
-        if (.torch_unique(y_train[1L, ..])$length != num_classes) {
+        if (.torch_unique(y_train[i, ..])$length != num_classes) {
           value_error("All tables must have the same number of classes")
         }
       }
