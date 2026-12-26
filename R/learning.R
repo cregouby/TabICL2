@@ -168,7 +168,7 @@ ICLearning <- torch::nn_module(
       c <- y[i]$item()
       group_indices[i] <- class_mapping[[as.character(c)]]
     }
-    node$group_indices <- torch_tensor(group_indices, dtype = torch_int16())
+    node$group_indices <- torch_tensor(group_indices + 1L, dtype = torch_int32())
     node$R <- R
     node$y <- y
     node$is_leaf <- FALSE
@@ -176,9 +176,9 @@ ICLearning <- torch::nn_module(
     # Create child nodes
     for (group in seq_len(num_groups) - 1L) {
       mask <- node$group_indices == group
-      child_node <- class_node(current_depth + 1L)
+      child_node <- class_node$new(current_depth + 1L)
       self$.fit_node(child_node, R[mask], y[mask], current_depth + 1L)
-      node$child_nodes <- c(node$child_nodes, list(child_node))
+      node$child_nodes <- node$add_child(child_node)
     }
 
     invisible(NULL)
@@ -186,7 +186,7 @@ ICLearning <- torch::nn_module(
 
   .fit_hierarchical = function(R_train, y_train) {
     # Initialize hierarchical classification tree
-    self$root <- class_node(depth = 0L)
+    self$root <- class_node$new(depth = 0L)
     self$.fit_node(self$root, R_train, y_train, current_depth = 0L)
   },
 
@@ -195,7 +195,7 @@ ICLearning <- torch::nn_module(
     unique_result <- .torch_unique(y, return_inverse = TRUE)$values
     unique_vals <- unique_result[[1L]]
     inverse <- unique_result[[2L]]
-    return(inverse)
+    return(inverse +1L) # maintain 1-based indexing
   },
 
   # Prediction Methods
@@ -292,7 +292,8 @@ ICLearning <- torch::nn_module(
 
         # Recursively process children
         for (group_idx in seq_along(node$child_nodes)) {
-          child_node <- node$child_nodes[[group_idx]]
+          children <- node$child_nodes
+          child_node <- children[[group_idx]]
           child_probs <- process_node(child_node, R_test)
           final_probs <- final_probs + child_probs * group_probs[, group_idx:group_idx]
         }
