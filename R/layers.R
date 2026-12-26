@@ -782,13 +782,16 @@ class_node <- R6::R6Class(
 
     initialize = function(depth = 0L) {
       self$depth <- as.integer(depth)
-      self$child_nodes <- list()
-      self$class_mapping <- list()
     },
 
     add_child = function(child) {
       self$child_nodes <- c(self$child_nodes, list(child))
       invisible(self)
+    },
+
+  active = list(
+    n_children = function(value) {
+      if (missing(value)) length(self$child_nodes) else stop("n_children is read-only")
     }
   )
 )

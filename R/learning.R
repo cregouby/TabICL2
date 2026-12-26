@@ -64,6 +64,7 @@ ICLearning <- torch::nn_module(
     recompute = FALSE
   ) {
     self$max_classes <- as.integer(max_classes)
+    self$out_dim <- as.integer(out_dim)
     self$norm_first <- norm_first
 
     # ICL Transformer encoder
@@ -174,11 +175,11 @@ ICLearning <- torch::nn_module(
     node$is_leaf <- FALSE
 
     # Create child nodes
-    for (group in seq_len(num_groups) - 1L) {
+    for (group in seq_len(num_groups)) {
       mask <- node$group_indices == group
       child_node <- class_node$new(current_depth + 1L)
       self$.fit_node(child_node, R[mask], y[mask], current_depth + 1L)
-      node$child_nodes <- node$add_child(child_node)
+      node$add_child(child_node)
     }
 
     invisible(NULL)
@@ -192,9 +193,8 @@ ICLearning <- torch::nn_module(
 
   .label_encoding = function(y) {
     # Remap target values to contiguous integers starting from 0
-    unique_result <- .torch_unique(y, return_inverse = TRUE)$values
-    unique_vals <- unique_result[[1L]]
-    inverse <- unique_result[[2L]]
+    unique_result <- .torch_unique(y, return_inverse = TRUE)
+    inverse <- unique_result$inverse
     return(inverse +1L) # maintain 1-based indexing
   },
 
@@ -222,7 +222,8 @@ ICLearning <- torch::nn_module(
     return(out)
   },
 
-  .predict_standard = function(R, y_train, return_logits = FALSE, softmax_temperature = 0.9, auto_batch = TRUE) {
+  .predict_standard = function(R, y_train, return_logits = FALSE, softmax_temperature = 0.9,
+                               auto_batch = TRUE, num_classes = NULL) {
     # Standard classification/regression predictions
     out <- self$inference_mgr$forward(
       forward_fn = self$.icl_predictions,
@@ -237,14 +238,16 @@ ICLearning <- torch::nn_module(
       out <- out[, (train_size + 1L):N, ..]
     } else {
       # Classification: slice to actual number of classes
-      num_classes <- .torch_unique(y_train[1L, ..])$length
-      out <- out[, (train_size + 1L):N, 1:num_classes]
+      # Determine the number of classes to slice to.
+      # - Standard classification: self$out_dim (= self$max_classes)
+      # - Hierarchical: caller passes num_classes = num_groups (or length(unique_classes))
+      n_cls <- num_classes %||% self$out_dim
+      out <- out[, (train_size + 1L):N, 1:n_cls]
 
       if (!return_logits) {
         out <- nnf_softmax(out / softmax_temperature, dim = -1L)
       }
     }
-
     return(out)
   },
 
@@ -252,7 +255,7 @@ ICLearning <- torch::nn_module(
     # Hierarchical classification predictions
     test_size <- R_test$shape[1L]
     device <- R_test$device
-    num_classes <- length(self$root$classes_)
+    num_classes <- as.integer(self$root$classes_$max()$item())
 
     # Recursive helper function
     process_node <- function(node, R_test) {
@@ -267,13 +270,14 @@ ICLearning <- torch::nn_module(
           R = node_R$unsqueeze(1L),
           y_train = node_y$unsqueeze(1L),
           softmax_temperature = softmax_temperature,
-          auto_batch = FALSE
+          auto_batch = FALSE,
+          num_classes = length(node$classes_)
         )$squeeze(1L)
 
         # Map to global class space
         global_preds <- torch_zeros(test_size, num_classes, device = device)
         for (local_idx in seq_along(node$classes_)) {
-          global_idx <- node$classes_[local_idx]$item() + 1L # R is 1-indexed
+          global_idx <- node$classes_[local_idx]$item() # labels are already 1-indexed
           global_preds[, global_idx] <- leaf_preds[, local_idx]
         }
 
@@ -292,8 +296,7 @@ ICLearning <- torch::nn_module(
 
         # Recursively process children
         for (group_idx in seq_along(node$child_nodes)) {
-          children <- node$child_nodes
-          child_node <- children[[group_idx]]
+          child_node <- node$child_nodes[[group_idx]]
           child_probs <- process_node(child_node, R_test)
           final_probs <- final_probs + child_probs * group_probs[, group_idx:group_idx]
         }

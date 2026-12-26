@@ -168,9 +168,9 @@ test_that("ICLearning hierarchical classification works for many classes", {
   icl$eval()
 
   B <- 1L
-  T <- 16L
+  T <- 106L
   D <- 32L
-  train_size <- 10L
+  train_size <- 100L
 
   R <- torch_randn(B, T, D)
   y_train <- torch_randint(1, num_classes + 1, c(B, train_size))
@@ -184,7 +184,7 @@ test_that("ICLearning hierarchical classification works for many classes", {
 
   # Probabilities should sum to ~1
   probs_sum <- out$sum(dim = -1L)
-  expect_equal_to_r(probs_sum,  array(1L, dim = probs_sum$shape), atol = 1e-4)
+  expect_equal_to_r(probs_sum,  array(1L, dim = probs_sum$shape), tolerance = 1e-4)
 })
 
 test_that("ICLearning grouping creates balanced groups", {
