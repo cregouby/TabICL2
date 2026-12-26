@@ -768,21 +768,30 @@ induced_self_attention_block <- nn_module(
 #'
 #' @keywords internal
 #' @export
-class_node <- function(depth = 0L) {
-  structure(
-    list(
-      depth = as.integer(depth),
-      is_leaf = FALSE,
-      classes_ = NULL,
-      child_nodes = list(),
-      class_mapping = list(),
-      group_indices = NULL,
-      R = NULL,
-      y = NULL
-    ),
-    class = "ClassNode"
+class_node <- R6::R6Class(
+  "ClassNode",
+  public = list(
+    depth = NULL,
+    is_leaf = FALSE,
+    classes_ = NULL,
+    child_nodes = list(),
+    class_mapping = list(),
+    group_indices = NULL,
+    R = NULL,
+    y = NULL,
+
+    initialize = function(depth = 0L) {
+      self$depth <- as.integer(depth)
+      self$child_nodes <- list()
+      self$class_mapping <- list()
+    },
+
+    add_child = function(child) {
+      self$child_nodes <- c(self$child_nodes, list(child))
+      invisible(self)
+    }
   )
-}
+)
 
 #' Check if an object is a ClassNode
 #'
