@@ -787,8 +787,8 @@ class_node <- R6::R6Class(
     add_child = function(child) {
       self$child_nodes <- c(self$child_nodes, list(child))
       invisible(self)
-    },
-
+    }
+  ),
   active = list(
     n_children = function(value) {
       if (missing(value)) length(self$child_nodes) else stop("n_children is read-only")
