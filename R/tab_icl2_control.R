@@ -163,7 +163,7 @@ print.tab_icl2_control <- function(x, ...) {
   defaults <- tab_icl2_control()
   stages   <- c("col", "row", "icl")
 
-  cli_inform("inference control for {.fn tab_icl2}")
+  cli::cli_h3("Inference control for {.fn tab_icl2}")
 
   # Non-default top-level (non-stage) parameters
   top_keys          <- setdiff(names(x), stages)

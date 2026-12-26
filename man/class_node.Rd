@@ -3,12 +3,6 @@
 \name{class_node}
 \alias{class_node}
 \title{Create a ClassNode for hierarchical classification tree}
-\usage{
-class_node(depth = 0L)
-}
-\arguments{
-\item{depth}{Integer. Current depth level in the hierarchical tree (default: \code{0L}).}
-}
 \value{
 A \code{ClassNode} object (list with class attribute).
 }
@@ -34,3 +28,60 @@ root$child_nodes <- list(child)
 
 }
 \keyword{internal}
+\section{Methods}{
+\subsection{Public methods}{
+  \itemize{
+    \item \href{#method-ClassNode-initialize}{\code{ClassNode$new()}}
+    \item \href{#method-ClassNode-add_child}{\code{ClassNode$add_child()}}
+    \item \href{#method-ClassNode-clone}{\code{ClassNode$clone()}}
+  }
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-ClassNode-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-ClassNode-initialize}{}}}
+\subsection{\code{ClassNode$new()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ClassNode$new(depth = 0L)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{depth}}{Integer. Current depth level in the hierarchical tree (default: \code{0L}).}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-ClassNode-add_child"></a>}}
+\if{latex}{\out{\hypertarget{method-ClassNode-add_child}{}}}
+\subsection{\code{ClassNode$add_child()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ClassNode$add_child(child)}
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-ClassNode-clone"></a>}}
+\if{latex}{\out{\hypertarget{method-ClassNode-clone}{}}}
+\subsection{\code{ClassNode$clone()}}{
+  The objects of this class are cloneable with this method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ClassNode$clone(deep = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{deep}}{Whether to make a deep clone.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+}
