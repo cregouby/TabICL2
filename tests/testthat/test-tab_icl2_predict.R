@@ -180,7 +180,7 @@ test_that("tab_icl2 fits with file:// models", {
     data = rsample::initial_split(penguins),
     model_version = paste0(
       "file://",
-      rappdirs::user_cache_dir("torch/TabICL2/tabicl_classifier_v2.pth")
+      file.path(rappdirs::user_cache_dir("torch"),"TabICL2","tabicl_classifier_v2.pth")
     )
   )
   expect_s3_class(mod, "tab_icl_v2")
@@ -190,7 +190,7 @@ test_that("tab_icl2 fits with file:// models", {
     data = rsample::initial_split(mtcars),
     model_version = paste0(
       "file://",
-      rappdirs::user_cache_dir("torch/TabICL2/tabicl_regressor_v2.pth")
+      file.path(rappdirs::user_cache_dir("torch"),"TabICL2","tabicl_regressor_v2.pth")
     ),
     config = tab_icl2_config(num_quantiles = 5)
   )
